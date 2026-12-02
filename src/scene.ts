@@ -2,6 +2,7 @@ import { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { Script } from 'molstar/lib/mol-script/script';
 import { StructureSelectionQuery } from 'molstar/lib/mol-plugin-state/helpers/structure-selection-query';
 import { clearStructureOverpaint, setStructureOverpaint } from 'molstar/lib/mol-plugin-state/helpers/structure-overpaint';
+import { clearStructureTransparency, setStructureTransparency } from 'molstar/lib/mol-plugin-state/helpers/structure-transparency';
 import { Structure, StructureElement, StructureProperties, Unit } from 'molstar/lib/mol-model/structure';
 import type { ColorTheme } from 'molstar/lib/mol-theme/color';
 import { Color } from 'molstar/lib/mol-util/color';
@@ -153,6 +154,36 @@ export class SceneActions {
         await setStructureOverpaint(this.plugin, s.components, color, async structure => Script.toLoci(script, structure));
       }
     });
+    return matched;
+  }
+
+  /**
+   * Makes the selection see-through in everything currently shown, or only in one representation
+   * type (e.g. a surface over a cartoon). As in PyMOL, 0 is opaque and 1 is invisible. A later
+   * call overrides earlier ones for the atoms it covers; representations added later are opaque.
+   */
+  async setTransparency(value: number, selection?: string, representation?: string): Promise<number> {
+    if (!(value >= 0 && value <= 1)) {
+      throw new Error('Transparency must be a number from 0 (opaque) to 1 (invisible).');
+    }
+    if (representation !== undefined && !(REPRESENTATIONS as readonly string[]).includes(representation)) {
+      throw new Error(`Unknown representation '${representation}'. Use one of: ${REPRESENTATIONS.join(', ')}.`);
+    }
+    const components = this.structures.flatMap(s => s.components);
+    if (representation !== undefined
+      && !components.some(c => c.representations.some(r => r.cell.transform.params?.type.name === representation))) {
+      throw new Error(`No ${representation} representation is shown, so there is nothing to make transparent.`);
+    }
+    const types = representation === undefined ? undefined : [representation];
+    const { script } = compile(selection);
+    const matched = this.count(script);
+    if (matched === 0) return 0;
+    if (value === 0 && isEverything(selection)) {
+      // Everything opaque again: drop the transparency layers instead of stacking another on top.
+      await clearStructureTransparency(this.plugin, components, types);
+    } else {
+      await setStructureTransparency(this.plugin, components, value, async structure => Script.toLoci(script, structure), types);
+    }
     return matched;
   }
 

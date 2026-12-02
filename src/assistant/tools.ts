@@ -12,7 +12,7 @@ Selections use PyMOL syntax as implemented by Mol*:
 - "not X" matches nothing when X itself matches nothing, so avoid negating things that may be absent.
 
 Each selection tool reports how many atoms matched. If a selection errors or matches nothing, correct it and retry.
-"Show only X" means hide everything first, then show X. Colors apply only to what is currently shown, so show things before coloring them.
+"Show only X" means hide everything first, then show X. Colors and transparency apply only to what is currently shown, so show things before coloring them or making them transparent.
 Each request starts with a summary of the scene; use its chain IDs and ligand codes in selections.
 
 Experimental structures come from the PDB (load_structure). Predicted structures come from AlphaFold DB (load_alphafold), by UniProt accession.
@@ -89,6 +89,20 @@ export const TOOLS: ToolDefinition[] = [
     },
   },
   {
+    name: 'set_transparency',
+    description: 'Make the selected atoms see-through in what is currently shown, or only in one representation '
+      + '(e.g. molecular-surface, to see the cartoon underneath). Set 0 to make them opaque again. Omit the selection to apply to everything.',
+    parameters: {
+      type: 'object',
+      properties: {
+        transparency: { type: 'number', description: 'From 0 (opaque) to 1 (invisible), e.g. 0.5.' },
+        selection: SELECTION,
+        representation: { type: 'string', enum: [...REPRESENTATIONS], description: 'Only change this representation; omit to change all of them.' },
+      },
+      required: ['transparency'],
+    },
+  },
+  {
     name: 'color_by',
     description: 'Color all representations by a scheme, replacing colors set with the color tool. '
       + 'sequence-id is a rainbow from N to C terminus; uncertainty is a gradient from the B-factor column (pLDDT in AlphaFold models); '
@@ -130,6 +144,8 @@ export async function runTool(scene: SceneActions, call: ToolCall): Promise<Reco
         return matched(await scene.hide(args.selection));
       case 'color':
         return matched(await scene.color(args.color ?? '', args.selection));
+      case 'set_transparency':
+        return matched(await scene.setTransparency(Number(call.args.transparency), args.selection, args.representation));
       case 'color_by':
         await scene.colorBy(args.scheme ?? '');
         return { ok: true };
