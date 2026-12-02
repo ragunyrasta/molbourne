@@ -1,6 +1,6 @@
 [package]
 name = "molbourne"
-version = "0.0.2"
+version = "0.0.3"
 description = "Desktop version of the Mol* molecular viewer"
 authors = ["Ragu Bharadwaj"]
 edition = "2024"

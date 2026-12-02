@@ -4,6 +4,12 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-02
+
+### Changed
+
+- Each release now gets its installers automatically, built from the release's tag. Every installer is also attached under a name without the version, such as `Molbourne_aarch64.dmg`, so the README's download links always fetch the newest release. The app itself is unchanged from 0.0.2.
+
 ## [0.0.2] - 2026-12-02
 
 ### Added
@@ -20,5 +26,6 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 - Updated `ws` to 8.23.1 and `cookie` to 0.18.3 to close two Dependabot alerts. Neither affected the app: `ws` isn't part of the app bundle, and Tauri doesn't build `cookie`'s encrypted-cookie code.
 
-[Unreleased]: https://github.com/ragunyrasta/molbourne/compare/v0.0.2...HEAD
+[Unreleased]: https://github.com/ragunyrasta/molbourne/compare/v0.0.3...HEAD
+[0.0.3]: https://github.com/ragunyrasta/molbourne/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/ragunyrasta/molbourne/compare/v0.0.1-alpha...v0.0.2
