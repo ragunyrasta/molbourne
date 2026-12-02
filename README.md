@@ -49,7 +49,7 @@ The app and a disk image are written to:
 
 Before building, `tauri build` regenerates `THIRD-PARTY-NOTICES.txt`, and the app ships it, together with `LICENSE`, in `Contents/Resources`. To regenerate the notices by hand, run `npm run notices`.
 
-The build is not signed with a Developer ID or notarized. On another Mac, macOS blocks it the first time it opens; allow it under **System Settings → Privacy & Security**. The Windows installers are unsigned too, so Windows SmartScreen warns on first run (**More info → Run anyway**).
+The build is not signed with a Developer ID or notarized. On another Mac, macOS blocks it the first time it opens; allow it under **System Settings → Privacy & Security**. The builds from GitHub Actions are signed ad hoc, which seals the whole app bundle; without that, macOS can report a downloaded copy as damaged instead of offering to open it. To sign a local build the same way, run `APPLE_SIGNING_IDENTITY=- npm run tauri build`. The Windows installers are unsigned too, so Windows SmartScreen warns on first run (**More info → Run anyway**).
 
 ### Automatic builds
 

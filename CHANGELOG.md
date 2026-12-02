@@ -4,6 +4,10 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+
+- The macOS app is now signed ad hoc, including the copy inside the `.dmg`. It still has no Developer ID, so macOS asks once before opening it, but the whole app bundle is now sealed; before, only its executable was signed, which can make macOS report a downloaded copy as damaged.
+
 ## [0.0.3] - 2026-12-02
 
 ### Changed

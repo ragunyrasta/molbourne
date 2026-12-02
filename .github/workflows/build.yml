@@ -75,7 +75,31 @@ jobs:
         run: cargo test
 
       - name: Build installers
+        if: runner.os != 'macOS'
         run: npm run tauri build
+
+      # Signs Molbourne.app ad hoc (identity "-", no Developer ID). Tauri signs the app before it
+      # builds the .dmg, so the copy inside the .dmg is signed too; running codesign after the build
+      # would miss that copy. Unsigned, only the executable carries the linker's signature and the
+      # bundle fails `codesign --verify`.
+      - name: Build installers (signed ad hoc)
+        if: runner.os == 'macOS'
+        run: npm run tauri build
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+
+      - name: Check the ad-hoc signature, in the app and inside the .dmg
+        if: runner.os == 'macOS'
+        run: |
+          app=src-tauri/target/release/bundle/macos/Molbourne.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign --display --verbose=2 "$app" 2>&1 | grep -x 'Signature=adhoc'
+          mnt=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" src-tauri/target/release/bundle/dmg/*.dmg > /dev/null
+          status=0
+          codesign --verify --deep --strict --verbose=2 "$mnt/Molbourne.app" || status=1
+          hdiutil detach "$mnt" > /dev/null
+          exit $status
 
       - uses: actions/upload-artifact@v7
         with:
