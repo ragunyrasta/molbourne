@@ -7,6 +7,12 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 ### Added
 
 - The assistant can make structures see-through, from 0 (opaque) to 1 (invisible) as in PyMOL. It can limit this to part of the structure and to one representation, so a request like "make residues 10–20 of the surface 60% transparent" changes only that patch of the molecular surface and leaves the cartoon underneath solid. Setting 0 makes them opaque again.
+- Selections can use secondary structure: `ss H` (helix), `ss S` (sheet), `ss L` (loop) and the new `ss T` (turn), in typed commands and in requests to the assistant, such as "make the molecular surface transparent everywhere except around the turns". Turns are found with DSSP, since PDB files don't record them.
+- The assistant can turn color smoothing off on the surfaces shown, so the edges of transparent or painted patches are sharp instead of blending over several ångströms, and turn it back on.
+
+### Fixed
+
+- `ss L` selected the helices and sheets instead of the loops, and `ss` selections matched nothing until a cartoon had been shown.
 
 ### Security
 

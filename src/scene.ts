@@ -3,15 +3,19 @@ import { Script } from 'molstar/lib/mol-script/script';
 import { StructureSelectionQuery } from 'molstar/lib/mol-plugin-state/helpers/structure-selection-query';
 import { clearStructureOverpaint, setStructureOverpaint } from 'molstar/lib/mol-plugin-state/helpers/structure-overpaint';
 import { clearStructureTransparency, setStructureTransparency } from 'molstar/lib/mol-plugin-state/helpers/structure-transparency';
-import { Structure, StructureElement, StructureProperties, Unit } from 'molstar/lib/mol-model/structure';
+import { StructureElement, StructureProperties, Unit } from 'molstar/lib/mol-model/structure';
 import type { ColorTheme } from 'molstar/lib/mol-theme/color';
 import { Color } from 'molstar/lib/mol-util/color';
 import { ColorNames } from 'molstar/lib/mol-util/color/names';
+import { expandSecondaryStructure, withoutSecondaryStructure } from './secondary-structure';
 
 export const REPRESENTATIONS = [
   'cartoon', 'ball-and-stick', 'spacefill', 'molecular-surface', 'gaussian-surface', 'line', 'putty', 'backbone',
 ] as const;
 export type Representation = typeof REPRESENTATIONS[number];
+
+/** Representations with Mol*'s smoothColors parameter, which set_surface_smoothing changes. */
+const SURFACES: readonly string[] = ['molecular-surface', 'gaussian-surface'];
 
 export const COLOR_SCHEMES = [
   'chain-id', 'element-symbol', 'secondary-structure', 'residue-name', 'hydrophobicity',
@@ -105,15 +109,19 @@ export class SceneActions {
     if (!(REPRESENTATIONS as readonly string[]).includes(representation)) {
       throw new Error(`Unknown representation '${representation}'. Use one of: ${REPRESENTATIONS.join(', ')}.`);
     }
-    const { script, query } = compile(selection);
-    const matched = this.count(script);
-    if (matched > 0) {
+    const targets = await this.select(selection);
+    for (const t of targets) {
+      if (StructureElement.Loci.size(t.loci) === 0) continue;
       await this.plugin.managers.structure.component.add(
-        { selection: query, representation, options: { checkExisting: false, label: selection } },
-        this.structures,
+        {
+          selection: StructureSelectionQuery(selectionText(selection), Script.toExpression(t.script)),
+          representation,
+          options: { checkExisting: false, label: selection },
+        },
+        [t.ref],
       );
     }
-    return matched;
+    return countAtoms(targets);
   }
 
   /** Removes the selected atoms from every component; with no selection, removes all components. */
@@ -125,19 +133,13 @@ export class SceneActions {
       return total;
     }
     // Mol* subtracts using the interactive selection, so set it to the target atoms and clear it afterwards.
-    const { script } = compile(selection);
+    const targets = await this.select(selection);
     const interactive = this.plugin.managers.structure.selection;
     interactive.clear();
-    let matched = 0;
-    for (const s of this.structures) {
-      const structure = s.cell.obj?.data;
-      if (!structure) continue;
-      const loci = Script.toLoci(script, structure);
-      const size = StructureElement.Loci.size(loci);
-      if (size === 0) continue;
-      matched += size;
-      interactive.fromLoci('add', loci, false);
+    for (const t of targets) {
+      if (StructureElement.Loci.size(t.loci) > 0) interactive.fromLoci('add', t.loci, false);
     }
+    const matched = countAtoms(targets);
     if (matched > 0) await this.plugin.managers.structure.component.modifyByCurrentSelection(components, 'subtract');
     interactive.clear();
     return matched;
@@ -146,12 +148,12 @@ export class SceneActions {
   /** Paints the selection on everything currently shown; representations added later keep their own colors. */
   async color(colorSpec: string, selection?: string): Promise<number> {
     const color = parseColor(colorSpec);
-    const { script } = compile(selection);
-    const matched = this.count(script);
+    const targets = await this.select(selection);
+    const matched = countAtoms(targets);
     if (matched === 0) return 0;
     await this.plugin.dataTransaction(async () => {
-      for (const s of this.structures) {
-        await setStructureOverpaint(this.plugin, s.components, color, async structure => Script.toLoci(script, structure));
+      for (const t of targets) {
+        await setStructureOverpaint(this.plugin, t.ref.components, color, async structure => Script.toLoci(t.script, structure));
       }
     });
     return matched;
@@ -175,16 +177,40 @@ export class SceneActions {
       throw new Error(`No ${representation} representation is shown, so there is nothing to make transparent.`);
     }
     const types = representation === undefined ? undefined : [representation];
-    const { script } = compile(selection);
-    const matched = this.count(script);
+    const targets = await this.select(selection);
+    const matched = countAtoms(targets);
     if (matched === 0) return 0;
     if (value === 0 && isEverything(selection)) {
       // Everything opaque again: drop the transparency layers instead of stacking another on top.
       await clearStructureTransparency(this.plugin, components, types);
     } else {
-      await setStructureTransparency(this.plugin, components, value, async structure => Script.toLoci(script, structure), types);
+      await this.plugin.dataTransaction(async () => {
+        for (const t of targets) {
+          await setStructureTransparency(this.plugin, t.ref.components, value, async structure => Script.toLoci(t.script, structure), types);
+        }
+      });
     }
     return matched;
+  }
+
+  /**
+   * Turns Mol*'s color smoothing off (sharp) or back to its default (smooth) on every surface
+   * shown. Smoothing blends transparency and painted colors over several ångströms; without it,
+   * they change within one triangle of the boundary. Returns the number of surfaces changed.
+   */
+  async setSurfaceSmoothing(smooth: boolean): Promise<number> {
+    const surfaces = this.structures
+      .flatMap(s => s.components)
+      .flatMap(c => c.representations)
+      .filter(r => SURFACES.includes(r.cell.transform.params?.type.name ?? ''));
+    if (surfaces.length === 0) return 0;
+    const smoothColors = { name: smooth ? 'auto' : 'off', params: {} };
+    const update = this.plugin.state.data.build();
+    for (const r of surfaces) {
+      update.to(r.cell).update(old => ({ ...old, type: { ...old.type, params: { ...old.type.params, smoothColors } } }));
+    }
+    await update.commit();
+    return surfaces.length;
   }
 
   /** Applies a Mol* color theme to every representation, discarding colors painted with color(). */
@@ -207,17 +233,12 @@ export class SceneActions {
   }
 
   /** Zooms the camera to the selection; with no selection, resets the view. */
-  focus(selection?: string): number | undefined {
+  async focus(selection?: string): Promise<number | undefined> {
     if (isEverything(selection)) {
       this.plugin.canvas3d?.requestCameraReset();
       return undefined;
     }
-    const { script } = compile(selection);
-    const loci = this.structures
-      .map(s => s.cell.obj?.data)
-      .filter((s): s is Structure => !!s)
-      .map(s => Script.toLoci(script, s))
-      .filter(l => StructureElement.Loci.size(l) > 0);
+    const loci = (await this.select(selection)).map(t => t.loci).filter(l => StructureElement.Loci.size(l) > 0);
     if (loci.length > 0) this.plugin.managers.camera.focusLoci(loci);
     return loci.reduce((n, l) => n + StructureElement.Loci.size(l), 0);
   }
@@ -254,31 +275,45 @@ export class SceneActions {
     }).join('\n');
   }
 
-  private count(script: Script): number {
-    let n = 0;
-    for (const s of this.structures) {
-      const structure = s.cell.obj?.data;
-      if (structure) n += StructureElement.Loci.size(Script.toLoci(script, structure));
+  /**
+   * Compiles a PyMOL selection for each loaded structure, with the atoms it matches there. `ss`
+   * terms expand differently in each structure. Throws Mol*'s message when the syntax is unsupported.
+   */
+  private async select(selection?: string) {
+    const text = selectionText(selection);
+    checkSyntax(text); // report syntax errors even when no structure is loaded
+    const targets = [];
+    for (const ref of this.structures) {
+      const structure = ref.cell.obj?.data;
+      if (!structure) continue;
+      const script = Script(await expandSecondaryStructure(this.plugin, text, structure), 'pymol');
+      targets.push({ ref, script, loci: Script.toLoci(script, structure) });
     }
-    return n;
+    return targets;
   }
+}
+
+function countAtoms(targets: { loci: StructureElement.Loci }[]): number {
+  return targets.reduce((n, t) => n + StructureElement.Loci.size(t.loci), 0);
 }
 
 /** Whether Mol*'s PyMOL transpiler accepts the text; natural language such as "in on the ligand" is rejected. */
 export function isValidSelection(selection: string): boolean {
   try {
-    compile(selection);
+    checkSyntax(selectionText(selection));
     return true;
   } catch {
     return false;
   }
 }
 
-/** Compiles a PyMOL selection; throws Mol*'s message when the syntax is unsupported. */
-function compile(selection?: string) {
-  const text = isEverything(selection) ? 'all' : selection!.trim();
-  const script = Script(text, 'pymol');
-  return { script, query: StructureSelectionQuery(text, Script.toExpression(script)) };
+/** Throws Mol*'s message when the syntax is unsupported, or ours for an unknown `ss` letter. */
+function checkSyntax(text: string) {
+  Script.toExpression(Script(withoutSecondaryStructure(text), 'pymol'));
+}
+
+function selectionText(selection?: string) {
+  return isEverything(selection) ? 'all' : selection!.trim();
 }
 
 function isEverything(selection?: string) {

@@ -7,8 +7,9 @@ export const SYSTEM_PROMPT = `You control the Mol* molecular viewer through the 
 Selections use PyMOL syntax as implemented by Mol*:
 - Keywords: all, polymer, polymer.protein, nucleic, organic (ligands), inorganic (ions), solvent (water), hetatm, backbone, sidechain.
 - Properties: chain A, chain A+B, resn HEM, resn HIS+TYR, resi 10-20, name CA, elem Fe, b > 50.
+- Secondary structure: ss H (helix), ss S (sheet), ss L (loop: protein residues in neither, turns included), ss T (turn, as DSSP assigns them; part of the loops). Combine letters with +, e.g. ss H+S.
 - Operators: and, or, not, parentheses, byres X, X around 5, X expand 5, A within 5 of B.
-- Not supported: protein (use polymer.protein), metals (use elem names), bychain, bymolecule, ss (use color_by secondary-structure instead), object names or slash syntax like /1abc//A.
+- Not supported: protein (use polymer.protein), metals (use elem names), bychain, bymolecule, object names or slash syntax like /1abc//A, and doubled parentheses such as byres ((organic) around 5) (write byres (organic around 5)).
 - "not X" matches nothing when X itself matches nothing, so avoid negating things that may be absent.
 
 Each selection tool reports how many atoms matched. If a selection errors or matches nothing, correct it and retry.
@@ -91,7 +92,8 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: 'set_transparency',
     description: 'Make the selected atoms see-through in what is currently shown, or only in one representation '
-      + '(e.g. molecular-surface, to see the cartoon underneath). Set 0 to make them opaque again. Omit the selection to apply to everything.',
+      + '(e.g. molecular-surface, to see the cartoon underneath). Set 0 to make them opaque again. Omit the selection to apply to everything. '
+      + 'Later calls override earlier ones for the atoms they cover, so to make everything except X transparent, set everything, then set X to 0.',
     parameters: {
       type: 'object',
       properties: {
@@ -100,6 +102,17 @@ export const TOOLS: ToolDefinition[] = [
         representation: { type: 'string', enum: [...REPRESENTATIONS], description: 'Only change this representation; omit to change all of them.' },
       },
       required: ['transparency'],
+    },
+  },
+  {
+    name: 'set_surface_smoothing',
+    description: 'Turn color smoothing off or on for every molecular and gaussian surface currently shown. '
+      + 'Off gives sharp edges where transparency or painted colors change, instead of a blend over several ångströms; '
+      + 'it also makes element and other scheme colors on the surface look patchier. On restores the default.',
+    parameters: {
+      type: 'object',
+      properties: { smooth: { type: 'boolean', description: 'false for sharp edges, true to restore smoothing.' } },
+      required: ['smooth'],
     },
   },
   {
@@ -146,11 +159,16 @@ export async function runTool(scene: SceneActions, call: ToolCall): Promise<Reco
         return matched(await scene.color(args.color ?? '', args.selection));
       case 'set_transparency':
         return matched(await scene.setTransparency(Number(call.args.transparency), args.selection, args.representation));
+      case 'set_surface_smoothing': {
+        if (typeof call.args.smooth !== 'boolean') return { error: 'smooth must be true or false.' };
+        const n = await scene.setSurfaceSmoothing(call.args.smooth);
+        return n > 0 ? { surfaces_changed: n } : { error: 'No molecular or gaussian surface is shown; show one first.' };
+      }
       case 'color_by':
         await scene.colorBy(args.scheme ?? '');
         return { ok: true };
       case 'focus': {
-        const n = scene.focus(args.selection);
+        const n = await scene.focus(args.selection);
         return n === undefined ? { ok: true } : matched(n);
       }
       default:

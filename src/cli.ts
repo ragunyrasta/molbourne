@@ -46,8 +46,12 @@ export class MolecularCLI {
         // Syntax: zoom [<PyMOL selection>]; no selection (or "all") resets the view.
         // Text that isn't a valid selection, e.g. "zoom in on the ligand", goes to the assistant.
         if (args.length > 0 && !isValidSelection(rest)) break;
-        if (this.scene.focus(rest) === 0) {
-          this.toast('zoom', `'${rest}' matched no atoms.`, 8_000, ZOOM_TOAST_KEY);
+        try {
+          if (await this.scene.focus(rest) === 0) {
+            this.toast('zoom', `'${rest}' matched no atoms.`, 8_000, ZOOM_TOAST_KEY);
+          }
+        } catch (e) {
+          this.toast('zoom', e instanceof Error ? e.message : String(e), 8_000, ZOOM_TOAST_KEY);
         }
         return;
       }

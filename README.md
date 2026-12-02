@@ -113,9 +113,12 @@ The `PyMOL>` bar at the bottom of the window accepts these commands:
 Selections use PyMOL syntax as implemented by Mol*. For example:
 
 - Keywords: `chain A`, `resi 10-20`, `resn HEM`, `name CA`, `elem Fe`, `organic`, `polymer.protein`, `solvent`
+- Secondary structure: `ss H` (helix), `ss S` (sheet), `ss L` (loop) and `ss T` (turn), combined as in `ss H+S`
 - Operators: `and`, `or`, `not`, `byres`, `around 5`
 
-A few PyMOL forms are not supported: `protein` (use `polymer.protein`), `bychain`, `ss`, and slash syntax like `/1abc//A`.
+Helices and sheets are the ones the cartoon shows. Loops are the protein residues in neither. Turns are the loop residues that DSSP assigns as turns, because PDB files don't record turns. `ss T` is an addition to PyMOL's letters.
+
+A few PyMOL forms are not supported: `protein` (use `polymer.protein`), `bychain`, and slash syntax like `/1abc//A`.
 
 Anything that isn't one of the commands above, or isn't well-formed, goes to the AI assistant instead.
 
@@ -148,6 +151,7 @@ Type a request in plain English, for example:
 - `load the AlphaFold model of human SOD1`
 - `show a molecular surface and make it 50% transparent`
 - `make the surface over residues 40 to 50 transparent so the cartoon shows through`
+- `make the molecular surface transparent everywhere except around the turns`
 
 The assistant can:
 
@@ -157,6 +161,7 @@ The assistant can:
 - Color a selection
 - Color by a scheme: chain, element, secondary structure, residue name, hydrophobicity, sequence (rainbow), uncertainty (B-factor or pLDDT), AlphaFold confidence, entity or molecule type
 - Make a selection transparent, in every representation or in just one, such as part of a molecular surface
+- Turn color smoothing off on the surfaces shown, so transparent or painted patches get sharp edges instead of blending into the rest
 - Zoom the camera
 
 Its reply appears in a notification and in the Mol* log. It remembers earlier requests until you change its settings.
