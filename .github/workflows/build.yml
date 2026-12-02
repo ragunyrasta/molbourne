@@ -104,9 +104,28 @@ jobs:
           path: installers
           merge-multiple: true
 
+      # The README links to releases/latest/download/<name>, which needs names that stay the same
+      # from release to release: Molbourne_0.0.2_aarch64.dmg is copied as Molbourne_aarch64.dmg, and
+      # Molbourne-0.0.2-1.x86_64.rpm as Molbourne.x86_64.rpm. The build job has already checked that
+      # the tag is v<version> or v<version>-<suffix>.
+      - name: Add copies without the version in their names
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="${TAG#v}"
+          version="${version%%-*}"
+          mkdir latest
+          for f in $(find installers -type f); do
+            name=$(basename "$f")
+            plain=$(sed -E "s/[_-]${version//./\\.}(-[0-9]+)?//" <<< "$name")
+            if [ "$plain" = "$name" ]; then echo "::error::$name does not contain version $version."; exit 1; fi
+            cp "$f" "latest/$plain"
+          done
+          ls latest
+
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         # --clobber replaces files of the same name, so re-running the workflow is safe.
-        run: find installers -type f -print0 | xargs -0 gh release upload "$TAG" --clobber --repo "$GITHUB_REPOSITORY"
+        run: find installers latest -type f -print0 | xargs -0 gh release upload "$TAG" --clobber --repo "$GITHUB_REPOSITORY"
