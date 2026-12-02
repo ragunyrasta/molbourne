@@ -55,11 +55,15 @@ The build is not signed with a Developer ID or notarized. On another Mac, macOS 
 
 Every push to `main`, and every pull request, runs the [Build workflow](.github/workflows/build.yml) on GitHub Actions. It runs the Rust tests and builds installers for macOS, Windows and Linux.
 
-The installers for the latest release, [0.0.2](https://github.com/ragunyrasta/molbourne/releases/tag/v0.0.2), are:
+Publishing a release on GitHub runs the workflow on the release's tag and attaches the installers to the release. The tag must be `v` followed by the version in `src-tauri/tauri.conf.json`, such as `v0.0.3`; otherwise the build stops before compiling.
 
-- macOS (Apple silicon): [`.dmg`](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne_0.0.2_aarch64.dmg)
-- Windows: [`.msi`](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne_0.0.2_x64_en-US.msi) and [setup `.exe`](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne_0.0.2_x64-setup.exe)
-- Linux: [`.deb`](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne_0.0.2_amd64.deb), [`.rpm`](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne-0.0.2-1.x86_64.rpm) and [AppImage](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne_0.0.2_amd64.AppImage)
+The installers for the newest release are under **Assets** on the [latest release page](https://github.com/ragunyrasta/molbourne/releases/latest). Each platform below links to that page, followed by its files from version 0.0.2:
+
+- [macOS](https://github.com/ragunyrasta/molbourne/releases/latest) (Apple silicon): [`Molbourne_0.0.2_aarch64.dmg`](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne_0.0.2_aarch64.dmg)
+- [Windows](https://github.com/ragunyrasta/molbourne/releases/latest): [`Molbourne_0.0.2_x64_en-US.msi`](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne_0.0.2_x64_en-US.msi) or the setup [`Molbourne_0.0.2_x64-setup.exe`](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne_0.0.2_x64-setup.exe)
+- [Linux](https://github.com/ragunyrasta/molbourne/releases/latest): [`Molbourne_0.0.2_amd64.deb`](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne_0.0.2_amd64.deb), [`Molbourne-0.0.2-1.x86_64.rpm`](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne-0.0.2-1.x86_64.rpm) or the [`Molbourne_0.0.2_amd64.AppImage`](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne_0.0.2_amd64.AppImage)
+
+Pre-releases don't appear there; they are in the [list of all releases](https://github.com/ragunyrasta/molbourne/releases).
 
 The repository is private, so downloading needs a GitHub account with access to it. Builds of other commits are on the repository's **Actions** tab: open a run and look under **Artifacts**, which are kept for 90 days. To start a build by hand, use **Run workflow** on the Actions tab.
 

@@ -30,7 +30,7 @@ cd src-tauri && cargo test -- --ignored                          # Keychain roun
 
 There is no linter, no formatter config, and no frontend test suite.
 
-CI (`.github/workflows/build.yml`) runs on pushes to `main`, on pull requests, and by hand. On macOS, Windows and Ubuntu 22.04 it runs `cargo test` and `npm run tauri build`, then uploads the installers as run artifacts. Windows and Linux builds compile, but the app has only been tried on macOS.
+CI (`.github/workflows/build.yml`) runs on pushes to `main`, on pull requests, and by hand. On macOS, Windows and Ubuntu 22.04 it runs `cargo test` and `npm run tauri build`, then uploads the installers as run artifacts. Publishing a GitHub release also runs it on the release's tag, and a final `attach` job, the only one with write permission, uploads the installers to the release. The tag must be `v` plus the version in `src-tauri/tauri.conf.json` (a `-suffix` is allowed), or the build fails before compiling, because the installers are named after that version. Windows and Linux builds compile, but the app has only been tried on macOS.
 
 ## Architecture
 
