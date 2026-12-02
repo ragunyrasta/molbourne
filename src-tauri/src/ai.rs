@@ -1,5 +1,7 @@
 //! Assistant settings: the chosen provider and a model per provider (settings.json in the app
-//! config directory), and API keys (macOS Keychain, falling back to environment variables).
+//! config directory), and API keys (the system credential store, falling back to environment
+//! variables). The credential store is the macOS Keychain, Windows Credential Manager, or the
+//! Secret Service on Linux; the code and settings file call them all "keychain".
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -21,6 +23,15 @@ const PROVIDERS: [(&str, &str); 3] = [
 ];
 const SETTINGS_FILE: &str = "settings.json";
 
+/// The credential store as users know it on this platform, for error messages.
+const KEY_STORE: &str = if cfg!(target_os = "macos") {
+    "the Keychain"
+} else if cfg!(windows) {
+    "Windows Credential Manager"
+} else {
+    "the system keyring"
+};
+
 /// Bumped on every change so each window's assistant knows to start a fresh session.
 static REVISION: AtomicU64 = AtomicU64::new(0);
 
@@ -29,7 +40,7 @@ static REVISION: AtomicU64 = AtomicU64::new(0);
 struct StoredSettings {
     provider: Option<String>,
     models: BTreeMap<String, String>,
-    /// Providers with a key in the Keychain, so showing key status never reads the Keychain.
+    /// Providers with a key in the credential store, so showing key status never reads the store.
     keychain_keys: BTreeSet<String>,
 }
 
@@ -83,7 +94,7 @@ fn store(app: &AppHandle, settings: &StoredSettings) -> Result<(), String> {
 
 fn keychain_entry(app: &AppHandle, provider: &str) -> Result<Entry, String> {
     Entry::new(&app.config().identifier, &format!("{provider}-api-key"))
-        .map_err(|e| format!("The Keychain is unavailable: {e}"))
+        .map_err(|e| format!("Could not open {KEY_STORE}: {e}"))
 }
 
 #[tauri::command]
@@ -126,7 +137,7 @@ pub fn save_ai_settings(app: AppHandle, provider: String, models: BTreeMap<Strin
     store(&app, &settings)
 }
 
-/// Saves the provider's key in the Keychain, or removes it when `key` is empty or missing.
+/// Saves the provider's key in the credential store, or removes it when `key` is empty or missing.
 #[tauri::command]
 pub fn set_api_key(app: AppHandle, provider: String, key: Option<String>) -> Result<(), String> {
     env_var(&provider)?;
@@ -136,13 +147,13 @@ pub fn set_api_key(app: AppHandle, provider: String, key: Option<String>) -> Res
         Some(key) => {
             entry
                 .set_password(&key)
-                .map_err(|e| format!("Could not save the key in the Keychain: {e}"))?;
+                .map_err(|e| format!("Could not save the key in {KEY_STORE}: {e}"))?;
             settings.keychain_keys.insert(provider);
         }
         None => {
             match entry.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => {}
-                Err(e) => return Err(format!("Could not remove the key from the Keychain: {e}")),
+                Err(e) => return Err(format!("Could not remove the key from {KEY_STORE}: {e}")),
             }
             settings.keychain_keys.remove(&provider);
         }
@@ -150,8 +161,8 @@ pub fn set_api_key(app: AppHandle, provider: String, key: Option<String>) -> Res
     store(&app, &settings)
 }
 
-/// The provider's API key: the Keychain copy saved in Settings, else the environment variable.
-/// Async so a Keychain access prompt doesn't block the main thread.
+/// The provider's API key: the copy saved in Settings, else the environment variable.
+/// Async so a credential-store prompt (e.g. macOS asking to allow Keychain access) doesn't block the main thread.
 #[tauri::command]
 pub async fn get_api_key(app: AppHandle, provider: String) -> Result<Option<String>, String> {
     let var = env_var(&provider)?;
@@ -160,7 +171,7 @@ pub async fn get_api_key(app: AppHandle, provider: String) -> Result<Option<Stri
             Ok(key) => return Ok(Some(key)),
             // Deleted outside the app (e.g. in Keychain Access): fall back to the environment.
             Err(keyring::Error::NoEntry) => {}
-            Err(e) => return Err(format!("Could not read the {provider} key from the Keychain: {e}")),
+            Err(e) => return Err(format!("Could not read the {provider} key from {KEY_STORE}: {e}")),
         }
     }
     Ok(env_key(var))

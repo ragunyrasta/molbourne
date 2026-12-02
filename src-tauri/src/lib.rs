@@ -15,6 +15,13 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // Tells each page which OS it runs on ("macos", "windows", "linux") before its scripts
+        // run, so messages can name the right shortcuts and key store (src/platform.ts).
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("platform")
+                .js_init_script(format!("window.__MOLBOURNE_OS__ = {:?};", std::env::consts::OS))
+                .build(),
+        )
         .setup(|app| {
             app.manage(files::FileAccess::load(app.handle()));
             menu::install(app.handle())?;

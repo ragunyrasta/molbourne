@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { SETTINGS_HINT } from '../platform';
 import { SYSTEM_PROMPT, TOOLS } from './tools';
 import { CreateSession, ModelTurn } from './types';
 
@@ -71,9 +72,9 @@ export const createSession: CreateSession = (apiKey, model) => {
 };
 
 function describeError(e: unknown, model: string): Error {
-  if (e instanceof Anthropic.AuthenticationError) return new Error('Claude rejected the API key. Update it in Settings… (⌘,).');
+  if (e instanceof Anthropic.AuthenticationError) return new Error(`Claude rejected the API key. Update it in ${SETTINGS_HINT}.`);
   if (e instanceof Anthropic.PermissionDeniedError) return new Error(`This API key can't use ${model}. Check your Anthropic account or choose another model.`);
-  if (e instanceof Anthropic.NotFoundError) return new Error(`Claude has no model '${model}'. Choose another in Settings… (⌘,).`);
+  if (e instanceof Anthropic.NotFoundError) return new Error(`Claude has no model '${model}'. Choose another in ${SETTINGS_HINT}.`);
   if (e instanceof Anthropic.RateLimitError) return new Error('Claude rate limit reached. Try again shortly.');
   if (e instanceof Anthropic.APIError) return new Error(`Claude API error ${e.status ?? ''}: ${e.message}`);
   return e instanceof Error ? e : new Error(String(e));

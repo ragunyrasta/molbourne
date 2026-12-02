@@ -1,13 +1,15 @@
 import { invoke } from '@tauri-apps/api/core';
 import { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { activeSelection, AiConfig, PROVIDERS, ProviderId } from './assistant/providers';
+import { KEY_STORE } from './platform';
 import { showToast } from './toast';
 
 const TOAST_KEY = 'settings';
 
 /**
- * Settings… (⌘,): the assistant's provider, a model per provider, and API keys.
- * Keys are stored in the macOS Keychain by src-tauri/src/ai.rs; the page only ever sends them.
+ * Settings… (⌘, on macOS, Ctrl+, elsewhere): the assistant's provider, a model per provider, and
+ * API keys. src-tauri/src/ai.rs stores keys in the system credential store; the page only ever
+ * sends them.
  */
 export async function openSettings(plugin: PluginUIContext) {
   // A closed dialog may linger until its close handler runs, so only an open one blocks a second.
@@ -59,9 +61,9 @@ export async function openSettings(plugin: PluginUIContext) {
     const source = config.keySources[current];
     const edit = keyEdits[current];
     removeKey.hidden = !(source === 'keychain' && edit !== null);
-    keyStatus.textContent = keyInput.value.trim() ? 'Will be saved in the macOS Keychain.'
+    keyStatus.textContent = keyInput.value.trim() ? `Will be saved in ${KEY_STORE}.`
       : edit === null ? 'The saved key will be removed when you save.'
-      : source === 'keychain' ? 'A key is saved in the macOS Keychain. Type a new one to replace it.'
+      : source === 'keychain' ? `A key is saved in ${KEY_STORE}. Type a new one to replace it.`
       : source === 'environment' ? `Using ${provider.envVar} from the environment. A key saved here takes precedence.`
       : `No ${provider.name} key yet.`;
   };

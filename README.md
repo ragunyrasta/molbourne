@@ -15,7 +15,7 @@ The full Mol* web viewer runs inside a native macOS window. On top of it, the ap
 - Multiple viewer windows
 - A PyMOL-style command bar, with an AI assistant (Gemini, Claude or OpenAI) that takes requests in plain English
 
-The app is written for macOS: API keys are kept in the macOS Keychain, and the menu follows macOS conventions. GitHub Actions also builds Windows and Linux installers (see [Automatic builds](#automatic-builds)). Those versions are untested and still use the Mac menu layout and wording.
+The app is developed on macOS. GitHub Actions also builds Windows and Linux installers (see [Automatic builds](#automatic-builds)); on those systems the menus and messages follow local conventions, but they haven't been tried yet.
 
 ## Requirements
 
@@ -79,6 +79,13 @@ Each window opens maximized, filling the screen while the menu bar and Dock stay
 | Molbourne › Settings… | ⌘, | AI assistant provider, model and API key |
 | Help › Mol* Documentation | | Opens the Mol* viewer docs in your browser |
 
+On Windows and Linux, the menus follow those systems' conventions:
+
+- Shortcuts use Ctrl instead of ⌘.
+- Settings… (Ctrl+,), Close Window (Ctrl+W) and Quit are at the end of the File menu. Quit is called Exit on Windows.
+- About is in the Help menu, and View › Full Screen is F11.
+- Linux has no Edit menu, but the usual shortcuts such as Ctrl+C and Ctrl+V still work.
+
 **Open…** accepts any format Mol* reads, including:
 
 - Structures: PDB/PDBQT/PQR, mmCIF/BinaryCIF, SDF/MOL/MOL2, GRO and XYZ
@@ -135,7 +142,13 @@ Its reply appears in a notification and in the Mol* log. It remembers earlier re
 | Anthropic Claude | `claude-opus-5-5` | `ANTHROPIC_API_KEY` |
 | OpenAI | `gpt-6.1-sol` | `OPENAI_API_KEY` |
 
-A key entered in Settings is saved in your login Keychain, and macOS may ask once to let the app read it. Instead of saving a key, you can set the environment variable listed above. The app only sees it when started from a terminal where it is set, such as with `npm run tauri dev`, and a key saved in Settings takes precedence.
+A key entered in Settings is saved in your system's credential store:
+
+- On macOS, your login Keychain. macOS may ask once to let the app read it.
+- On Windows, Credential Manager.
+- On Linux, your keyring (GNOME Keyring or KWallet).
+
+Instead of saving a key, you can set the environment variable listed above. The app only sees it when started from a terminal where it is set, such as with `npm run tauri dev`, and a key saved in Settings takes precedence.
 
 **What is sent.** The app calls the provider directly with your key, so usage is billed to your account. Each request sends three things:
 
@@ -149,9 +162,13 @@ Atom coordinates and file contents are never sent.
 
 The app was first called molstar-desktop. It still stores its data under that name, so settings and keys saved before the rename keep working.
 
-- `~/Library/Application Support/com.ragubharadwaj.molstar-desktop/settings.json`: assistant provider and model choices
-- `~/Library/Application Support/com.ragubharadwaj.molstar-desktop/recent-files.json`: the Open Recent list
-- API keys: in the login Keychain, under the service `com.ragubharadwaj.molstar-desktop` with accounts such as `claude-api-key`
+Its settings folder is `com.ragubharadwaj.molstar-desktop`, inside:
+
+- macOS: `~/Library/Application Support/`
+- Windows: `%APPDATA%\`
+- Linux: `~/.config/`
+
+That folder holds `settings.json` (assistant provider and model choices) and `recent-files.json` (the Open Recent list). API keys are in the credential store under `com.ragubharadwaj.molstar-desktop`, one entry per provider, such as `claude-api-key`.
 
 ## How it works
 

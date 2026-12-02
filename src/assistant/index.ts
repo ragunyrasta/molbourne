@@ -1,4 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { SETTINGS_HINT } from '../platform';
 import { SceneActions } from '../scene';
 import { activeSelection, AiConfig, ProviderInfo } from './providers';
 import { runTool } from './tools';
@@ -49,7 +50,7 @@ export class Assistant {
 async function startSession(provider: ProviderInfo, model: string): Promise<ProviderSession> {
   const apiKey = await invoke<string | null>('get_api_key', { provider: provider.id });
   if (!apiKey) {
-    throw new Error(`No API key for ${provider.name}. Add one in Settings… (⌘,), or set ${provider.envVar} before starting the app.`);
+    throw new Error(`No API key for ${provider.name}. Add one in ${SETTINGS_HINT}, or set ${provider.envVar} before starting the app.`);
   }
   const { createSession } = await provider.load();
   return createSession(apiKey, model);

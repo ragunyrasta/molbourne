@@ -1,4 +1,5 @@
 import { ApiError, GenerateContentResponse, GoogleGenAI, Part } from '@google/genai';
+import { SETTINGS_HINT } from '../platform';
 import { SYSTEM_PROMPT, TOOLS } from './tools';
 import { CreateSession, ModelTurn } from './types';
 
@@ -41,8 +42,8 @@ function toTurn(response: GenerateContentResponse): ModelTurn {
 
 function describeError(e: unknown, model: string): Error {
   if (e instanceof ApiError) {
-    if (e.status === 401 || e.status === 403) return new Error(`Gemini rejected the API key (${e.status}). Update it in Settings… (⌘,).`);
-    if (e.status === 404) return new Error(`Gemini has no model '${model}'. Choose another in Settings… (⌘,).`);
+    if (e.status === 401 || e.status === 403) return new Error(`Gemini rejected the API key (${e.status}). Update it in ${SETTINGS_HINT}.`);
+    if (e.status === 404) return new Error(`Gemini has no model '${model}'. Choose another in ${SETTINGS_HINT}.`);
     if (e.status === 429) return new Error('Gemini rate limit or quota reached. Try again shortly.');
     return new Error(`Gemini API error ${e.status}: ${e.message}`);
   }

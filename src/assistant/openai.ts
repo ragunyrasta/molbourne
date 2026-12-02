@@ -1,4 +1,5 @@
 import OpenAI from 'openai';
+import { SETTINGS_HINT } from '../platform';
 import { SYSTEM_PROMPT, TOOLS } from './tools';
 import { CreateSession, ModelTurn, ToolCall } from './types';
 
@@ -66,9 +67,9 @@ function parseCall(item: OpenAI.Responses.ResponseFunctionToolCall): ToolCall {
 }
 
 function describeError(e: unknown, model: string): Error {
-  if (e instanceof OpenAI.AuthenticationError) return new Error('OpenAI rejected the API key. Update it in Settings… (⌘,).');
+  if (e instanceof OpenAI.AuthenticationError) return new Error(`OpenAI rejected the API key. Update it in ${SETTINGS_HINT}.`);
   if (e instanceof OpenAI.PermissionDeniedError) return new Error(`This API key can't use ${model}. Check your OpenAI account or choose another model.`);
-  if (e instanceof OpenAI.NotFoundError) return new Error(`OpenAI has no model '${model}'. Choose another in Settings… (⌘,).`);
+  if (e instanceof OpenAI.NotFoundError) return new Error(`OpenAI has no model '${model}'. Choose another in ${SETTINGS_HINT}.`);
   if (e instanceof OpenAI.RateLimitError) return new Error('OpenAI rate limit or quota reached. Try again shortly.');
   if (e instanceof OpenAI.APIError) return new Error(`OpenAI API error ${e.status ?? ''}: ${e.message}`);
   return e instanceof Error ? e : new Error(String(e));
