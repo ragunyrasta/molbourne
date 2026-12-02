@@ -53,13 +53,15 @@ The build is not signed with a Developer ID or notarized. On another Mac, macOS 
 
 ### Automatic builds
 
-Every push to `main`, and every pull request, runs the [Build workflow](.github/workflows/build.yml) on GitHub Actions. It runs the Rust tests and builds:
+Every push to `main`, and every pull request, runs the [Build workflow](.github/workflows/build.yml) on GitHub Actions. It runs the Rust tests and builds installers for macOS, Windows and Linux.
 
-- [macOS](https://github.com/ragunyrasta/molbourne/actions/runs/46852859407/artifacts/15590706813) (Apple silicon): `.dmg`
-- [Windows](https://github.com/ragunyrasta/molbourne/actions/runs/46852859407/artifacts/15590481891): `.msi` and a setup `.exe`
-- [Linux](https://github.com/ragunyrasta/molbourne/actions/runs/46852859407/artifacts/15589693072): `.deb`, `.rpm` and AppImage
+The installers for the latest release, [0.0.2](https://github.com/ragunyrasta/molbourne/releases/tag/v0.0.2), are:
 
-To download them, open the run on the repository's **Actions** tab and look under **Artifacts** (you must be signed in to GitHub). Artifacts are kept for 90 days. To start a build by hand, use **Run workflow** on the Actions tab.
+- macOS (Apple silicon): [`.dmg`](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne_0.0.2_aarch64.dmg)
+- Windows: [`.msi`](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne_0.0.2_x64_en-US.msi) and [setup `.exe`](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne_0.0.2_x64-setup.exe)
+- Linux: [`.deb`](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne_0.0.2_amd64.deb), [`.rpm`](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne-0.0.2-1.x86_64.rpm) and [AppImage](https://github.com/ragunyrasta/molbourne/releases/download/v0.0.2/Molbourne_0.0.2_amd64.AppImage)
+
+The repository is private, so downloading needs a GitHub account with access to it. Builds of other commits are on the repository's **Actions** tab: open a run and look under **Artifacts**, which are kept for 90 days. To start a build by hand, use **Run workflow** on the Actions tab.
 
 ## Using the app
 
