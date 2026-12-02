@@ -55,9 +55,9 @@ The build is not signed with a Developer ID or notarized. On another Mac, macOS 
 
 Every push to `main`, and every pull request, runs the [Build workflow](.github/workflows/build.yml) on GitHub Actions. It runs the Rust tests and builds:
 
-- macOS (Apple silicon): `.dmg`
-- Windows: `.msi` and a setup `.exe`
-- Linux: `.deb`, `.rpm` and AppImage
+- [macOS](https://github.com/ragunyrasta/molbourne/actions/runs/46852859407/artifacts/15590706813) (Apple silicon): `.dmg`
+- [Windows](https://github.com/ragunyrasta/molbourne/actions/runs/46852859407/artifacts/15590481891): `.msi` and a setup `.exe`
+- [Linux](https://github.com/ragunyrasta/molbourne/actions/runs/46852859407/artifacts/15589693072): `.deb`, `.rpm` and AppImage
 
 To download them, open the run on the repository's **Actions** tab and look under **Artifacts** (you must be signed in to GitHub). Artifacts are kept for 90 days. To start a build by hand, use **Run workflow** on the Actions tab.
 
