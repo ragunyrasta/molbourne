@@ -48,7 +48,7 @@ The build is not signed with a Developer ID or notarized. On another Mac, macOS 
 
 ## Using the app
 
-Each window starts empty. Load a structure with File › Open…, File › Load from PDB…, or `load <PDB ID>` in the command bar.
+Each window opens maximized, filling the screen while the menu bar and Dock stay visible. Each window also starts empty. Load a structure with File › Open…, File › Load from PDB…, or `load <PDB ID>` in the command bar.
 
 ### Opening and saving
 
