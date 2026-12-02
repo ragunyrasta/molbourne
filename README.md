@@ -152,6 +152,7 @@ Type a request in plain English, for example:
 - `show a molecular surface and make it 50% transparent`
 - `make the surface over residues 40 to 50 transparent so the cartoon shows through`
 - `make the molecular surface transparent everywhere except around the turns`
+- `make the edges between the transparent and solid parts of the surface sharp`
 
 The assistant can:
 
