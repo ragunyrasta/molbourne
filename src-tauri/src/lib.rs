@@ -1,0 +1,39 @@
+mod ai;
+mod files;
+mod menu;
+
+use tauri::Manager;
+
+// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
+#[tauri::command]
+fn greet(name: &str) -> String {
+    format!("Hello, {}! You've been greeted from Rust!", name)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            app.manage(files::FileAccess::load(app.handle()));
+            menu::install(app.handle())?;
+            Ok(())
+        })
+        .on_menu_event(menu::handle_event)
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            ai::get_ai_config,
+            ai::save_ai_settings,
+            ai::set_api_key,
+            ai::get_api_key,
+            files::open_dialog,
+            files::save_dialog,
+            files::read_file,
+            files::write_file,
+            files::add_recent,
+            menu::print_window
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

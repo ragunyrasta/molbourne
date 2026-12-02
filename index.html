@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mol* Desktop</title>
+    <style>
+  	* { box-sizing: border-box; }
+  	html, body {
+    		width: 100%;
+    		height: 100%;
+    		margin: 0;
+    		padding: 0;
+    		overflow: hidden;
+  	}
+  	#app {
+    		position: relative; /* REQUIRED for Mol* absolute-positioned panels */
+    		width: 100%;
+    		height: 100%;
+  	}
+</style>
+  </head>
+  <body>
+    <div id="app"></div>
+<div id="cli-container">
+  <span class="prompt">PyMOL&gt;</span>
+  <input type="text" id="cli-input" placeholder="Type a command (e.g. 'load 1cbs', 'color red, chain A') or ask the AI assistant..." />
+</div>
+
+<style>
+  #app {
+    position: relative;
+    width: 100%;
+    height: calc(100% - 36px);
+  }
+  #cli-container {
+    height: 36px;
+    background: #1e1e1e;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    font-family: monospace;
+    border-top: 1px solid #333;
+  }
+  .prompt {
+    color: #4af626;
+    margin-right: 8px;
+    font-weight: bold;
+  }
+  #cli-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #f0f0f0;
+    font-family: monospace;
+    font-size: 13px;
+  }
+
+  /* Small modal dialogs opened from the File menu (src/menu.ts). */
+  .app-dialog {
+    border: 1px solid #c8c8c8;
+    border-radius: 10px;
+    padding: 16px;
+    width: 340px;
+    font: 13px -apple-system, BlinkMacSystemFont, sans-serif;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+  }
+  .app-dialog::backdrop { background: rgba(0, 0, 0, 0.15); }
+  .app-dialog label { display: block; font-weight: 600; margin-bottom: 8px; }
+  .app-dialog input {
+    width: 100%;
+    padding: 6px 8px;
+    font: inherit;
+    border: 1px solid #b8b8b8;
+    border-radius: 6px;
+  }
+  .app-dialog-buttons { display: flex; flex-direction: row-reverse; gap: 8px; margin-top: 14px; }
+  .app-dialog-buttons button {
+    min-width: 72px;
+    padding: 4px 12px;
+    font: inherit;
+    border: 1px solid #b8b8b8;
+    border-radius: 6px;
+    background: #fff;
+  }
+  .app-dialog-buttons .app-dialog-default { background: #0a66d8; border-color: #0a66d8; color: #fff; }
+  .app-dialog h2 { font-size: 15px; margin: 0 0 12px; }
+  .app-dialog label:not(:first-of-type) { margin-top: 12px; }
+  .app-dialog select {
+    width: 100%;
+    padding: 5px 6px;
+    font: inherit;
+    border: 1px solid #b8b8b8;
+    border-radius: 6px;
+    background: #fff;
+  }
+  .app-dialog-note { margin: 6px 0 0; color: #666; font-size: 12px; }
+  .app-dialog-link {
+    padding: 0;
+    margin-top: 4px;
+    font: inherit;
+    font-size: 12px;
+    color: #0a66d8;
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+  .app-dialog-link[hidden] { display: none; }
+  .settings-dialog { width: 400px; }
+
+  /* File > Print prints a snapshot of the 3D view instead of the page (WebGL canvases print blank). */
+  #print-snapshot { display: none; }
+  @media print {
+    html, body { height: auto; overflow: visible; }
+    body > *:not(#print-snapshot) { display: none !important; }
+    #print-snapshot { display: block; width: 100%; height: auto; }
+  }
+</style>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
+

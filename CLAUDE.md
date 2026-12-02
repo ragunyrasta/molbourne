@@ -1,0 +1,63 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A macOS desktop wrapper around the Mol* (molstar) molecular viewer, built with Tauri v2. The frontend is vanilla TypeScript and Vite (`src/`) and runs the full Mol* plugin UI in a webview. The Rust backend (`src-tauri/`) handles the native menu bar, file I/O, and AI-assistant settings and keys. Below the viewer is a PyMOL-style command bar: well-formed commands run directly, and anything else goes to an LLM assistant (Gemini, Claude, or OpenAI) that drives the viewer through tool calls.
+
+This folder is its own git repository (default branch `main`). It sits inside the `Kitari` folder, which is a separate repository that ignores this folder, so run git commands from here.
+
+## Commands
+
+```sh
+npm install
+npm run tauri dev        # full desktop app; starts Vite on :1420 itself (beforeDevCommand)
+npm run dev              # browser only at http://localhost:1420: no native menu, no assistant
+npm run tauri build      # release bundle
+npm run build            # tsc + vite build
+npx tsc --noEmit         # type-check only (strict, noUnusedLocals/Parameters: unused code fails the build)
+npm run notices          # regenerate THIRD-PARTY-NOTICES.txt (tauri build also does this via beforeBuildCommand)
+
+cd src-tauri && cargo test                                       # Rust unit tests (src-tauri/src/ai.rs)
+cd src-tauri && cargo test only_known_providers_are_accepted     # a single test
+cd src-tauri && cargo test -- --ignored                          # Keychain round-trip; writes to the real login Keychain
+```
+
+There is no linter, no formatter config, and no frontend test suite.
+
+## Architecture
+
+### Frontend ↔ backend boundaries
+
+- **Menu bar**: `src-tauri/src/menu.rs` builds the native menu. It handles New Window, Open Recent bookkeeping, and Help itself. Items that act on the viewer are sent as a `"menu"` event (`{id, path?}`) to the focused window, where `AppMenu` in `src/menu.ts` handles them. `FRONTEND_ITEMS` in `menu.rs` and the `switch` in `menu.ts` must stay in sync, so a new viewer menu item needs changes on both sides.
+- **File access is gated in Rust**: the webview has no fs plugin. `capabilities/default.json` grants only `core:default` and `opener:default`. All reads and writes go through commands in `src-tauri/src/files.rs`, and those only allow paths the user picked in `open_dialog` or `save_dialog` this session, or (read-only) paths on the Open Recent list. Any new file flow must get its path from one of those dialogs first. `write_file` takes raw bytes as the request body and the path as a percent-encoded `path` header (see `writeFile` in `src/menu.ts`).
+- **Multiple windows**: New Window creates windows labeled `viewer-N`. The `windows` list in `capabilities/default.json` (`"main"`, `"viewer-*"`) must match those labels or the new windows lose IPC permissions. Each window has its own `AppMenu`, so the current session path is tracked per window.
+- **Settings and API keys** (`src-tauri/src/ai.rs`): the chosen provider and per-provider models live in `settings.json` in the app config directory. Only models that differ from the default are saved, so updated defaults still apply. API keys are stored in the macOS Keychain (service = bundle identifier, account = `{provider}-api-key`), with `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, and `OPENAI_API_KEY` as fallbacks. `settings.json` also records which providers have a Keychain key, so showing key status never touches the Keychain. A `REVISION` counter increases on every change so open assistant sessions know to restart.
+
+### Command bar → scene
+
+`src/main.ts` creates the Mol* plugin, wires `#cli-input` (in `index.html`) to `MolecularCLI` (`src/cli.ts`), and loads PDB 1cbs on startup.
+
+- `MolecularCLI.execute` runs `load`/`fetch`, `zoom`, `reset`, and `color` only when the input is well-formed: a valid PDB ID, a selection Mol* can compile, or a known color name. Anything else, such as "zoom in on the ligand", goes to the assistant. Only one assistant request runs at a time.
+- `SceneActions` (`src/scene.ts`) is the single layer that both typed commands and AI tool calls use. Selections are PyMOL syntax compiled by Mol*'s transpiler (`Script(text, 'pymol')`), and selection methods return the number of atoms matched (0 means nothing changed). `describe()` produces the plain-text scene summary that starts every assistant request.
+
+### Assistant (`src/assistant/`)
+
+- `providers.ts` is the provider registry: ids, env vars, default and suggested models, and a lazy `load()` so only the chosen SDK is downloaded. Provider ids and env vars must stay in sync with `PROVIDERS` in `src-tauri/src/ai.rs`.
+- `claude.ts`, `gemini.ts`, and `openai.ts` each implement `ProviderSession` (`send`, `sendToolResults`) and keep history in that provider's own format: Claude uses the Messages API with a manual, append-only history; Gemini uses the chat API; OpenAI uses the Responses API chained by `previous_response_id`. SDK calls go straight from the webview (`dangerouslyAllowBrowser`) using the user's own key. Each adapter turns SDK errors into user-facing messages in `describeError`.
+- `tools.ts` holds `SYSTEM_PROMPT` (which documents the PyMOL subset Mol* supports), `TOOLS` (a JSON Schema subset all three providers accept), and `runTool`. To add a tool, add its definition to `TOOLS`, a case in `runTool`, and usually a `SceneActions` method. Enum values come from `REPRESENTATIONS` and `COLOR_SCHEMES` in `scene.ts`. Failures go back to the model as `{ error }` results so it can retry.
+- `index.ts` (`Assistant`) runs the loop: up to 8 rounds of tool calls, running each round's calls in order. It reuses the session while `provider|model|revision` is unchanged and drops it after any error, because a history that ends on an unanswered tool call is rejected by the APIs.
+- The assistant uses cloud providers only. On-device Apple Intelligence was considered and rejected.
+
+### Licensing
+
+The app's own code is MIT (`LICENSE`). `scripts/third-party-notices.mjs` writes `THIRD-PARTY-NOTICES.txt`. It runs the real Vite build in memory to find which npm packages end up in the bundle, and walks `cargo metadata` for the normal (non-build, non-dev) Rust dependencies. For dual-licensed packages it keeps only the MIT text. Some packages publish no license file. For those, `UPSTREAM_LICENSES` in the script points to texts saved from each package's source repository at its release commit, stored in `scripts/upstream-licenses/`. When the script reports a package with no license text, add an entry there. `bundle.resources` in `tauri.conf.json` copies both files into the `.app`. Because `tauri-build` fails when a resource file is missing, `THIRD-PARTY-NOTICES.txt` must stay in the repo even though it is generated. Regenerate it after adding or upgrading dependencies.
+
+### UI conventions
+
+- App styles (command bar, `.app-dialog` modals, print rules) are inline in `index.html`. `src/styles.css` and `src/assets/` are leftovers from the Tauri template and are not imported. The Mol* skin is imported as SCSS in `main.ts`, which is why `sass` is a dependency.
+- Dialogs are native `<dialog>` elements built in TypeScript (`askForPdbIds` in `src/menu.ts`, `src/settings.ts`). The default button comes first in the DOM so Enter submits it; CSS `row-reverse` moves it to the right, Mac-style.
+- Use `showToast` (`src/toast.ts`) for user messages. Mol* renders toast text as HTML, and `showToast` escapes it, which matters for model output and file names.
+- Print: WebGL canvases print blank, so `print()` in `src/menu.ts` puts a snapshot image in `#print-snapshot`, and the `@media print` rules in `index.html` print only that image. Then it calls `print_window`.
+- Code that needs Tauri checks `isTauri()` first, so the plain-browser `npm run dev` still loads the viewer.

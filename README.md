@@ -1,0 +1,183 @@
+# Mol* Desktop
+
+A desktop version of the [Mol*](https://molstar.org) molecular viewer, built with [Tauri 2](https://tauri.app).
+
+The full Mol* web viewer runs inside a native macOS window. On top of it, the app adds what the browser version lacks:
+
+- A native menu bar with keyboard shortcuts
+- Opening and saving files on your own disk, with an Open Recent list
+- Saving and reopening Mol* sessions
+- PNG export and printing
+- Multiple viewer windows
+- A PyMOL-style command bar, with an AI assistant (Gemini, Claude or OpenAI) that takes requests in plain English
+
+This README covers macOS only. API keys are kept in the macOS Keychain, and the menu follows macOS conventions.
+
+## Requirements
+
+- macOS with the Xcode Command Line Tools (`xcode-select --install`)
+- [Node.js](https://nodejs.org) 20.19+ or 22.12+ (required by Vite)
+- [Rust](https://rustup.rs) 1.85 or later (the backend uses the 2024 edition)
+- An internet connection, to load structures from the PDB and to use the AI assistant
+
+## Getting started
+
+```sh
+npm install
+npm run tauri dev
+```
+
+This starts the Vite dev server on port 1420 and opens the app. The frontend reloads on save, and the Rust backend rebuilds when you change it. The first run compiles all the Rust dependencies and takes a few minutes.
+
+To work on the viewer alone, `npm run dev` serves it at http://localhost:1420 in an ordinary browser. The menu bar, file dialogs and the assistant need the desktop app and are not available there. The typed commands still work.
+
+## Building the app
+
+```sh
+npm run tauri build
+```
+
+The app and a disk image are written to:
+
+- `src-tauri/target/release/bundle/macos/molstar-desktop.app`
+- `src-tauri/target/release/bundle/dmg/molstar-desktop_<version>_<arch>.dmg`
+
+Before building, `tauri build` regenerates `THIRD-PARTY-NOTICES.txt`, and the app ships it, together with `LICENSE`, in `Contents/Resources`. To regenerate the notices by hand, run `npm run notices`.
+
+The build is not signed with a Developer ID or notarized. On another Mac, macOS blocks it the first time it opens; allow it under **System Settings → Privacy & Security**.
+
+## Using the app
+
+Every new window loads PDB entry 1CBS as an example.
+
+### Opening and saving
+
+| Menu item | Shortcut | What it does |
+|---|---|---|
+| File › New Window | ⌘N | Opens another, independent viewer window |
+| File › Open… | ⌘O | Adds local files to the scene, or opens a session (replacing the scene) |
+| File › Open Recent | | The last 10 files opened or saved |
+| File › Load from PDB… | ⌘L | Downloads one or more PDB IDs from RCSB, separated by spaces or commas |
+| File › Save Session | ⌘S | Saves to this window's current session file, or asks where the first time |
+| File › Save Session As… | ⇧⌘S | Saves the session to a new file |
+| File › Export Image… | ⇧⌘E | Saves the 3D view as a PNG, using Mol*'s screenshot settings |
+| File › Print… | ⌘P | Prints the 3D view |
+| molstar-desktop › Settings… | ⌘, | AI assistant provider, model and API key |
+| Help › Mol* Documentation | | Opens the Mol* viewer docs in your browser |
+
+**Open…** accepts any format Mol* reads, including:
+
+- Structures: PDB/PDBQT/PQR, mmCIF/BinaryCIF, SDF/MOL/MOL2, GRO and XYZ
+- Volumes: CCP4/MRC, DSN6/BRIX, cube and DX
+- Trajectories: DCD, XTC and TRR
+
+Files compressed as `.gz` or `.zip` open too.
+
+Sessions are saved as `.molx` (the default, which includes the loaded data) or `.molj` (the viewer state as JSON).
+
+### Command bar
+
+The `PyMOL>` bar at the bottom of the window accepts these commands:
+
+| Command | Example | Effect |
+|---|---|---|
+| `load <PDB ID>` or `fetch <PDB ID>` | `load 4hhb` | Downloads the entry from RCSB and adds it to the scene |
+| `color <color>[, <selection>]` | `color red, chain A` | Colors the selection (or everything) with a CSS color name |
+| `zoom [<selection>]` | `zoom resn HEM` | Zooms to the selection; with no selection, shows everything |
+| `reset` | `reset` | Resets the camera |
+
+Selections use PyMOL syntax as implemented by Mol*. For example:
+
+- Keywords: `chain A`, `resi 10-20`, `resn HEM`, `name CA`, `elem Fe`, `organic`, `polymer.protein`, `solvent`
+- Operators: `and`, `or`, `not`, `byres`, `around 5`
+
+A few PyMOL forms are not supported: `protein` (use `polymer.protein`), `bychain`, `ss`, and slash syntax like `/1abc//A`.
+
+Anything that isn't one of the commands above, or isn't well-formed, goes to the AI assistant instead.
+
+### AI assistant
+
+Type a request in plain English, for example:
+
+- `show the ligand as ball-and-stick and color it orange`
+- `show only chain A as a cartoon colored by secondary structure`
+- `load 1ubq and zoom to residues 40 to 50`
+
+The assistant can:
+
+- Load PDB entries and clear the scene
+- Show or hide atoms in any of these representations: cartoon, ball-and-stick, spacefill, molecular surface, gaussian surface, line, putty and backbone
+- Color a selection
+- Color by a scheme: chain, element, secondary structure, residue name, hydrophobicity, sequence (rainbow), uncertainty (B-factor or pLDDT), entity or molecule type
+- Zoom the camera
+
+Its reply appears in a notification and in the Mol* log. It remembers earlier requests until you change its settings.
+
+**Setup.** Open **Settings…** (⌘,) and choose a provider, a model and an API key. Settings offers a few suggested models for each provider, and you can type any model ID.
+
+| Provider | Default model | Environment variable |
+|---|---|---|
+| Google Gemini (default) | `gemini-flash-latest` | `GEMINI_API_KEY` |
+| Anthropic Claude | `claude-opus-5-5` | `ANTHROPIC_API_KEY` |
+| OpenAI | `gpt-6.1-sol` | `OPENAI_API_KEY` |
+
+A key entered in Settings is saved in your login Keychain, and macOS may ask once to let the app read it. Instead of saving a key, you can set the environment variable listed above. The app only sees it when started from a terminal where it is set, such as with `npm run tauri dev`, and a key saved in Settings takes precedence.
+
+**What is sent.** The app calls the provider directly with your key, so usage is billed to your account. Each request sends three things:
+
+- What you typed
+- A short scene summary: entry IDs, chain IDs, ligand codes, atom counts and what is currently shown
+- The results of the assistant's actions (for example, how many atoms a selection matched)
+
+Atom coordinates and file contents are never sent.
+
+### Where data is stored
+
+- `~/Library/Application Support/com.ragubharadwaj.molstar-desktop/settings.json`: assistant provider and model choices
+- `~/Library/Application Support/com.ragubharadwaj.molstar-desktop/recent-files.json`: the Open Recent list
+- API keys: in the login Keychain, under the service `com.ragubharadwaj.molstar-desktop` with accounts such as `claude-api-key`
+
+## How it works
+
+```
+src/                      Frontend: TypeScript + Vite, running the Mol* plugin UI
+  main.ts                 Creates the viewer and wires up the command bar and menu
+  menu.ts                 Handles File-menu actions and Settings (open, save, export, print)
+  cli.ts                  Command bar: runs typed commands, sends everything else to the assistant
+  scene.ts                Viewer actions (load, show, hide, color, zoom) addressed by PyMOL selections
+  settings.ts             Settings dialog
+  assistant/              AI assistant: tool definitions, the tool-call loop, one adapter per provider
+src-tauri/src/            Backend: Rust
+  menu.rs                 Native menu bar, New Window, Open Recent, Help
+  files.rs                Open/Save dialogs, file reads and writes, the recent-files list
+  ai.rs                   Assistant settings and Keychain storage for API keys
+index.html                Page layout and styles for the command bar, dialogs and printing
+```
+
+- **Menus.** The native menu is built in Rust. Menu items that act on the viewer are passed to the focused window, where `src/menu.ts` carries them out.
+- **Files.** The web page cannot reach the file system directly. It asks the Rust backend, which only reads or writes files you picked in an Open or Save dialog, plus (for reading) files on the Open Recent list.
+- **Commands and the assistant.** Typed commands and the assistant both act on the viewer through the same functions in `src/scene.ts`. The assistant's tools are defined once in `src/assistant/tools.ts` and translated for each provider.
+
+[CLAUDE.md](CLAUDE.md) has more detail, including which files must change together when you add a menu item, an assistant tool or a provider.
+
+## Checks and tests
+
+```sh
+npx tsc --noEmit                              # type-check the frontend
+cd src-tauri && cargo test                    # Rust unit tests
+cd src-tauri && cargo test -- --ignored       # also tests the Keychain (writes and deletes a test item)
+```
+
+For editing, VS Code with the [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) and [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer) extensions is recommended.
+
+## License
+
+MIT, the same license as Mol*. See [LICENSE](LICENSE).
+
+The built app also contains Mol* and other open-source libraries, each under its own license (mostly MIT and Apache-2.0). Their notices are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which the app ships with. Keep that file with any copy of the app you distribute.
+
+## Acknowledgements
+
+This app wraps the Mol* viewer. If you use it in published work, please cite Mol*:
+
+> Sehnal D, Bittrich S, Deshpande M, Svobodová R, Berka K, Bazgier V, Velankar S, Burley SK, Koča J, Rose AS. Mol* Viewer: modern web app for 3D visualization and analysis of large biomolecular structures. *Nucleic Acids Research* 49(W1), W431–W437 (2021).
