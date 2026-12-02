@@ -2,6 +2,10 @@
 
 Molbourne is a desktop version of the [Mol*](https://molstar.org) molecular viewer, built with [Tauri 2](https://tauri.app).
 
+![Molbourne showing superoxide dismutase (PDB 2C9V) as a molecular surface colored by element, with the Mol* state tree on the left, structure tools on the right, the assistant's reply in the log, and the PyMOL command bar along the bottom](docs/screenshot.png)
+
+*Superoxide dismutase (PDB 2C9V) as a molecular surface. The log above the command bar shows the assistant's reply after it was asked to brighten the element colors.*
+
 The full Mol* web viewer runs inside a native macOS window. On top of it, the app adds what the browser version lacks:
 
 - A native menu bar with keyboard shortcuts
