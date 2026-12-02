@@ -130,7 +130,7 @@ Rust crates (compiled into the app)
   cfb 0.14.0  [MIT]  https://crates.io/crates/cfb/0.14.0
   cfg-if 1.0.5  [MIT, chosen from MIT OR Apache-2.0]  https://crates.io/crates/cfg-if/1.0.5
   chrono 0.4.45  [MIT OR Apache-2.0]  https://crates.io/crates/chrono/0.4.45
-  cookie 0.18.2  [MIT, chosen from MIT OR Apache-2.0]  https://crates.io/crates/cookie/0.18.2
+  cookie 0.18.3  [MIT, chosen from MIT OR Apache-2.0]  https://crates.io/crates/cookie/0.18.3
   core-foundation 0.10.1  [MIT, chosen from MIT OR Apache-2.0]  https://crates.io/crates/core-foundation/0.10.1
   core-foundation-sys 0.8.7  [MIT, chosen from MIT OR Apache-2.0]  https://crates.io/crates/core-foundation-sys/0.8.7
   core-graphics 0.25.0  [MIT, chosen from MIT OR Apache-2.0]  https://crates.io/crates/core-graphics/0.25.0
@@ -5090,7 +5090,7 @@ limitations under the License.
 
 
 ================================================================================
-Applies to: cookie 0.18.2
+Applies to: cookie 0.18.3
 ================================================================================
 
 Copyright (c) 2017 Sergio Benitez
