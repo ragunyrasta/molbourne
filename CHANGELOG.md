@@ -4,6 +4,8 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.0.4] - 2026-12-02
+
 ### Changed
 
 - The macOS app is now signed ad hoc, including the copy inside the `.dmg`. It still has no Developer ID, so macOS asks once before opening it, but the whole app bundle is now sealed; before, only its executable was signed, which can make macOS report a downloaded copy as damaged.
@@ -30,6 +32,7 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 - Updated `ws` to 8.23.1 and `cookie` to 0.18.3 to close two Dependabot alerts. Neither affected the app: `ws` isn't part of the app bundle, and Tauri doesn't build `cookie`'s encrypted-cookie code.
 
-[Unreleased]: https://github.com/ragunyrasta/molbourne/compare/v0.0.3...HEAD
+[Unreleased]: https://github.com/ragunyrasta/molbourne/compare/v0.0.4...HEAD
+[0.0.4]: https://github.com/ragunyrasta/molbourne/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/ragunyrasta/molbourne/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/ragunyrasta/molbourne/compare/v0.0.1-alpha...v0.0.2
