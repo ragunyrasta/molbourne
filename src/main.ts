@@ -41,15 +41,6 @@ inputEl?.addEventListener('keydown', async (e) => {
     await cli.execute(cmd);
   }
 });
-
-  // Example: Load structure from RCSB (BinaryCIF format)
-  const data = await plugin.builders.data.download({
-    url: 'https://models.rcsb.org/1cbs.bcif',
-    isBinary: true,
-  });
-
-  const trajectory = await plugin.builders.structure.parseTrajectory(data, 'mmcif');
-  await plugin.builders.structure.hierarchy.applyPreset(trajectory, 'default');
 }
 
 window.addEventListener('DOMContentLoaded', () => {

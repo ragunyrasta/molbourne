@@ -41,7 +41,7 @@ There is no linter, no formatter config, and no frontend test suite.
 
 ### Command bar → scene
 
-`src/main.ts` creates the Mol* plugin, wires `#cli-input` (in `index.html`) to `MolecularCLI` (`src/cli.ts`), and loads PDB 1cbs on startup.
+`src/main.ts` creates the Mol* plugin and wires `#cli-input` (in `index.html`) to `MolecularCLI` (`src/cli.ts`). Each window starts with an empty scene.
 
 - `MolecularCLI.execute` runs `load`/`fetch`, `zoom`, `reset`, and `color` only when the input is well-formed: a valid PDB ID, a selection Mol* can compile, or a known color name. Anything else, such as "zoom in on the ligand", goes to the assistant. Only one assistant request runs at a time.
 - `SceneActions` (`src/scene.ts`) is the single layer that both typed commands and AI tool calls use. Selections are PyMOL syntax compiled by Mol*'s transpiler (`Script(text, 'pymol')`), and selection methods return the number of atoms matched (0 means nothing changed). `describe()` produces the plain-text scene summary that starts every assistant request.

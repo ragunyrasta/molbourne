@@ -48,7 +48,7 @@ The build is not signed with a Developer ID or notarized. On another Mac, macOS 
 
 ## Using the app
 
-Every new window loads PDB entry 1CBS as an example.
+Each window starts empty. Load a structure with File › Open…, File › Load from PDB…, or `load <PDB ID>` in the command bar.
 
 ### Opening and saving
 
