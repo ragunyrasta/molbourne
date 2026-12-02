@@ -6,7 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A macOS desktop wrapper around the Mol* (molstar) molecular viewer, built with Tauri v2. The frontend is vanilla TypeScript and Vite (`src/`) and runs the full Mol* plugin UI in a webview. The Rust backend (`src-tauri/`) handles the native menu bar, file I/O, and AI-assistant settings and keys. Below the viewer is a PyMOL-style command bar: well-formed commands run directly, and anything else goes to an LLM assistant (Gemini, Claude, or OpenAI) that drives the viewer through tool calls.
 
-This folder is its own git repository (default branch `main`). It sits inside the `Kitari` folder, which is a separate repository that ignores this folder, so run git commands from here.
+The app is named **Molbourne**; it was first called molstar-desktop. Two things keep the old name on purpose:
+- The local folder (`vis/molstar-desktop`).
+- The bundle identifier `com.ragubharadwaj.molstar-desktop`. The settings folder and the Keychain service name both derive from it, so changing it would lose users' saved settings and API keys.
+
+This folder is its own git repository (default branch `main`, remote `ragunyrasta/molbourne` on GitHub, private). It sits inside the `Kitari` folder, which is a separate repository that ignores this folder, so run git commands from here.
 
 ## Commands
 

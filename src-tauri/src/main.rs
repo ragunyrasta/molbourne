@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    molstar_desktop_lib::run()
+    molbourne_lib::run()
 }

@@ -1,6 +1,6 @@
-# Mol* Desktop
+# Molbourne
 
-A desktop version of the [Mol*](https://molstar.org) molecular viewer, built with [Tauri 2](https://tauri.app).
+Molbourne is a desktop version of the [Mol*](https://molstar.org) molecular viewer, built with [Tauri 2](https://tauri.app).
 
 The full Mol* web viewer runs inside a native macOS window. On top of it, the app adds what the browser version lacks:
 
@@ -39,8 +39,8 @@ npm run tauri build
 
 The app and a disk image are written to:
 
-- `src-tauri/target/release/bundle/macos/molstar-desktop.app`
-- `src-tauri/target/release/bundle/dmg/molstar-desktop_<version>_<arch>.dmg`
+- `src-tauri/target/release/bundle/macos/Molbourne.app`
+- `src-tauri/target/release/bundle/dmg/Molbourne_<version>_<arch>.dmg`
 
 Before building, `tauri build` regenerates `THIRD-PARTY-NOTICES.txt`, and the app ships it, together with `LICENSE`, in `Contents/Resources`. To regenerate the notices by hand, run `npm run notices`.
 
@@ -62,7 +62,7 @@ Every new window loads PDB entry 1CBS as an example.
 | File › Save Session As… | ⇧⌘S | Saves the session to a new file |
 | File › Export Image… | ⇧⌘E | Saves the 3D view as a PNG, using Mol*'s screenshot settings |
 | File › Print… | ⌘P | Prints the 3D view |
-| molstar-desktop › Settings… | ⌘, | AI assistant provider, model and API key |
+| Molbourne › Settings… | ⌘, | AI assistant provider, model and API key |
 | Help › Mol* Documentation | | Opens the Mol* viewer docs in your browser |
 
 **Open…** accepts any format Mol* reads, including:
@@ -132,6 +132,8 @@ A key entered in Settings is saved in your login Keychain, and macOS may ask onc
 Atom coordinates and file contents are never sent.
 
 ### Where data is stored
+
+The app was first called molstar-desktop. It still stores its data under that name, so settings and keys saved before the rename keep working.
 
 - `~/Library/Application Support/com.ragubharadwaj.molstar-desktop/settings.json`: assistant provider and model choices
 - `~/Library/Application Support/com.ragubharadwaj.molstar-desktop/recent-files.json`: the Open Recent list

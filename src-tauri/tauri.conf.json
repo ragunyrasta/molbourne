@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "molstar-desktop",
+  "productName": "Molbourne",
   "version": "0.1.0",
   "identifier": "com.ragubharadwaj.molstar-desktop",
   "build": {
@@ -13,7 +13,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "molstar-desktop",
+        "title": "Molbourne",
         "width": 800,
         "height": 600
       }

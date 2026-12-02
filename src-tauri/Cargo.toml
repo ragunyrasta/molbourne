@@ -1,8 +1,8 @@
 [package]
-name = "molstar-desktop"
+name = "molbourne"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "Desktop version of the Mol* molecular viewer"
+authors = ["Ragu Bharadwaj"]
 edition = "2024"
 license = "MIT"
 
@@ -12,7 +12,7 @@ license = "MIT"
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "molstar_desktop_lib"
+name = "molbourne_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

@@ -2211,7 +2211,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "molstar-desktop"
+name = "molbourne"
 version = "0.1.0"
 dependencies = [
  "keyring",
