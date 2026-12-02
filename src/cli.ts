@@ -1,10 +1,11 @@
 import { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { ColorNames } from 'molstar/lib/mol-util/color/names';
 import { Assistant } from './assistant';
-import { isValidSelection, PDB_ID, SceneActions } from './scene';
+import { ALPHAFOLD_ID, isValidSelection, PDB_ID, SceneActions } from './scene';
 import { showToast } from './toast';
 
 const ASSISTANT_TOAST_KEY = 'assistant';
+const LOAD_TOAST_KEY = 'load';
 const COLOR_TOAST_KEY = 'color';
 const ZOOM_TOAST_KEY = 'zoom';
 
@@ -33,9 +34,12 @@ export class MolecularCLI {
     switch (cmd.toLowerCase()) {
       case 'load':
       case 'fetch': {
-        if (args.length !== 1 || !PDB_ID.test(args[0])) break;
-        await this.scene.loadPdb(args[0].toLowerCase());
-        return;
+        // Syntax: load <PDB ID> (from RCSB) or load <UniProt accession or AF-… ID> (from AlphaFold DB).
+        if (args.length !== 1) break;
+        const [id] = args;
+        if (PDB_ID.test(id)) return this.load(() => this.scene.loadPdb(id.toLowerCase()));
+        if (ALPHAFOLD_ID.test(id)) return this.load(() => this.scene.loadAlphaFold(id));
+        break;
       }
 
       case 'zoom': {
@@ -94,6 +98,15 @@ export class MolecularCLI {
       this.toast(`${name} error`, message, 15_000);
     } finally {
       this.assistantBusy = false;
+    }
+  }
+
+  /** Runs a typed load command, showing a failure (e.g. an unknown ID) instead of dropping it. */
+  private async load(action: () => Promise<unknown>) {
+    try {
+      await action();
+    } catch (e) {
+      this.toast('load', e instanceof Error ? e.message : String(e), 15_000, LOAD_TOAST_KEY);
     }
   }
 

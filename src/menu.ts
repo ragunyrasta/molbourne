@@ -4,7 +4,7 @@ import { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { PluginCommands } from 'molstar/lib/mol-plugin/commands';
 import { OpenFiles } from 'molstar/lib/mol-plugin-state/actions/file';
 import { Asset } from 'molstar/lib/mol-util/assets';
-import { PDB_ID, SceneActions } from './scene';
+import { ALPHAFOLD_ID, PDB_ID, SceneActions } from './scene';
 import { openSettings } from './settings';
 import { showToast } from './toast';
 
@@ -43,6 +43,7 @@ export class AppMenu {
       case 'open': return this.open();
       case 'open-recent': return this.openPath(path!);
       case 'load-pdb': return this.loadFromPdb();
+      case 'load-alphafold': return this.loadFromAlphaFold();
       case 'save-session': return this.saveSession(false);
       case 'save-session-as': return this.saveSession(true);
       case 'export-image': return this.exportImage();
@@ -72,16 +73,31 @@ export class AppMenu {
     await invoke('add_recent', { path });
   }
 
-  private async loadFromPdb() {
-    const input = await askForPdbIds();
+  private loadFromPdb() {
+    return this.loadIds('Load from PDB', 'One or more IDs, e.g. 1cbs 4hhb', PDB_ID, 'Not a PDB ID', id => this.scene.loadPdb(id));
+  }
+
+  private loadFromAlphaFold() {
+    return this.loadIds(
+      'Load from AlphaFold DB',
+      'UniProt accessions or model IDs, e.g. P69905 AF-P00441-F1',
+      ALPHAFOLD_ID,
+      'Not a UniProt accession or AlphaFold DB ID',
+      id => this.scene.loadAlphaFold(id),
+    );
+  }
+
+  /** Asks for one or more IDs, checks them all, then loads each in turn. */
+  private async loadIds(title: string, placeholder: string, pattern: RegExp, invalidMessage: string, load: (id: string) => Promise<unknown>) {
+    const input = await askForIds(title, placeholder);
     if (!input) return;
     const ids = input.split(/[\s,]+/).filter(Boolean);
-    const invalid = ids.filter(id => !PDB_ID.test(id));
+    const invalid = ids.filter(id => !pattern.test(id));
     if (invalid.length > 0) {
-      this.notify('Load from PDB', `Not a PDB ID: ${invalid.join(', ')}`);
+      this.notify(title, `${invalidMessage}: ${invalid.join(', ')}`);
       return;
     }
-    for (const id of ids) await this.scene.loadPdb(id);
+    for (const id of ids) await load(id);
   }
 
   private async saveSession(saveAs: boolean) {
@@ -140,14 +156,15 @@ async function writeFile(path: string, bytes: Uint8Array) {
   await invoke('write_file', bytes, { headers: { path: encodeURIComponent(path) } });
 }
 
-function askForPdbIds(): Promise<string | null> {
+/** A small dialog asking for IDs; `title` and `placeholder` are fixed strings from this file. */
+function askForIds(title: string, placeholder: string): Promise<string | null> {
   const dialog = document.createElement('dialog');
   dialog.className = 'app-dialog';
   // "Load" comes first in the DOM so Enter submits it; CSS shows it on the right, Mac-style.
   dialog.innerHTML = `
     <form method="dialog">
-      <label for="pdb-ids">Load from PDB</label>
-      <input id="pdb-ids" placeholder="One or more IDs, e.g. 1cbs 4hhb" autocomplete="off" spellcheck="false" required>
+      <label for="load-ids">${title}</label>
+      <input id="load-ids" placeholder="${placeholder}" autocomplete="off" spellcheck="false" required>
       <div class="app-dialog-buttons">
         <button value="load" class="app-dialog-default">Load</button>
         <button value="cancel" formnovalidate>Cancel</button>

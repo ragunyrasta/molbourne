@@ -13,6 +13,7 @@ The full Mol* web viewer runs inside a native macOS window. On top of it, the ap
 - Saving and reopening Mol* sessions
 - PNG export and printing
 - Multiple viewer windows
+- AlphaFold predictions by UniProt accession, colored by confidence
 - A PyMOL-style command bar, with an AI assistant (Gemini, Claude or OpenAI) that takes requests in plain English
 
 The app is developed on macOS. GitHub Actions also builds Windows and Linux installers (see [Automatic builds](#automatic-builds)); on those systems the menus and messages follow local conventions, but they haven't been tried yet.
@@ -22,7 +23,7 @@ The app is developed on macOS. GitHub Actions also builds Windows and Linux inst
 - macOS with the Xcode Command Line Tools (`xcode-select --install`)
 - [Node.js](https://nodejs.org) 20.19+ or 22.12+ (required by Vite)
 - [Rust](https://rustup.rs) 1.85 or later (the backend uses the 2024 edition)
-- An internet connection, to load structures from the PDB and to use the AI assistant
+- An internet connection, to load structures from the PDB and AlphaFold DB and to use the AI assistant
 
 ## Getting started
 
@@ -72,6 +73,7 @@ Each window opens maximized, filling the screen while the menu bar and Dock stay
 | File › Open… | ⌘O | Adds local files to the scene, or opens a session (replacing the scene) |
 | File › Open Recent | | The last 10 files opened or saved |
 | File › Load from PDB… | ⌘L | Downloads one or more PDB IDs from RCSB, separated by spaces or commas |
+| File › Load from AlphaFold DB… | ⇧⌘L | Downloads AlphaFold predictions by UniProt accession or model ID (see [AlphaFold models](#alphafold-models)) |
 | File › Save Session | ⌘S | Saves to this window's current session file, or asks where the first time |
 | File › Save Session As… | ⇧⌘S | Saves the session to a new file |
 | File › Export Image… | ⇧⌘E | Saves the 3D view as a PNG, using Mol*'s screenshot settings |
@@ -103,6 +105,7 @@ The `PyMOL>` bar at the bottom of the window accepts these commands:
 | Command | Example | Effect |
 |---|---|---|
 | `load <PDB ID>` or `fetch <PDB ID>` | `load 4hhb` | Downloads the entry from RCSB and adds it to the scene |
+| `load <UniProt accession>` or `load <AlphaFold model ID>` | `load P69905` | Downloads the AlphaFold prediction and adds it to the scene |
 | `color <color>[, <selection>]` | `color red, chain A` | Colors the selection (or everything) with a CSS color name |
 | `zoom [<selection>]` | `zoom resn HEM` | Zooms to the selection; with no selection, shows everything |
 | `reset` | `reset` | Resets the camera |
@@ -116,6 +119,25 @@ A few PyMOL forms are not supported: `protein` (use `polymer.protein`), `bychain
 
 Anything that isn't one of the commands above, or isn't well-formed, goes to the AI assistant instead.
 
+### AlphaFold models
+
+Molbourne downloads predicted structures from the [AlphaFold Protein Structure Database](https://alphafold.ebi.ac.uk), always the newest model version. There are three ways:
+
+- File › Load from AlphaFold DB…
+- `load <ID>` in the command bar
+- Asking the assistant, which can look up the accession in UniProt from a protein or gene name
+
+IDs can be UniProt accessions (`P69905`, or `Q14676-2` for an isoform) or AlphaFold model IDs (`AF-P69905-F1`). A version suffix such as `-v6` is ignored. Some proteins, very long ones especially, have no AlphaFold model.
+
+Each model opens colored by AlphaFold's per-residue confidence (pLDDT), as on the AlphaFold DB website:
+
+- Dark blue: very high confidence (pLDDT above 90)
+- Light blue: confident (70–90)
+- Yellow: low (50–70)
+- Orange: very low (below 50)
+
+To bring these colors back after changing them, ask the assistant to color by confidence.
+
 ### AI assistant
 
 Type a request in plain English, for example:
@@ -123,13 +145,15 @@ Type a request in plain English, for example:
 - `show the ligand as ball-and-stick and color it orange`
 - `show only chain A as a cartoon colored by secondary structure`
 - `load 1ubq and zoom to residues 40 to 50`
+- `load the AlphaFold model of human SOD1`
 
 The assistant can:
 
-- Load PDB entries and clear the scene
+- Load PDB entries and AlphaFold predictions, and clear the scene
+- Look up a protein's UniProt accession by name and species, so you don't need to know it
 - Show or hide atoms in any of these representations: cartoon, ball-and-stick, spacefill, molecular surface, gaussian surface, line, putty and backbone
 - Color a selection
-- Color by a scheme: chain, element, secondary structure, residue name, hydrophobicity, sequence (rainbow), uncertainty (B-factor or pLDDT), entity or molecule type
+- Color by a scheme: chain, element, secondary structure, residue name, hydrophobicity, sequence (rainbow), uncertainty (B-factor or pLDDT), AlphaFold confidence, entity or molecule type
 - Zoom the camera
 
 Its reply appears in a notification and in the Mol* log. It remembers earlier requests until you change its settings.
@@ -158,6 +182,8 @@ Instead of saving a key, you can set the environment variable listed above. The 
 
 Atom coordinates and file contents are never sent.
 
+Separately, protein searches go to [UniProt](https://www.uniprot.org), and AlphaFold models are downloaded from AlphaFold DB. Neither receives your API key.
+
 ### Where data is stored
 
 The app was first called molstar-desktop. It still stores its data under that name, so settings and keys saved before the rename keep working.
@@ -177,13 +203,15 @@ src/                      Frontend: TypeScript + Vite, running the Mol* plugin U
   main.ts                 Creates the viewer and wires up the command bar and menu
   menu.ts                 Handles File-menu actions and Settings (open, save, export, print)
   cli.ts                  Command bar: runs typed commands, sends everything else to the assistant
-  scene.ts                Viewer actions (load, show, hide, color, zoom) addressed by PyMOL selections
+  scene.ts                Viewer actions (load from PDB or AlphaFold DB, show, hide, color, zoom) addressed by PyMOL selections
+  uniprot.ts              UniProt search, used by the assistant to find accessions
+  platform.ts             Platform-specific wording (shortcuts, where keys are stored)
   settings.ts             Settings dialog
   assistant/              AI assistant: tool definitions, the tool-call loop, one adapter per provider
 src-tauri/src/            Backend: Rust
   menu.rs                 Native menu bar, New Window, Open Recent, Help
   files.rs                Open/Save dialogs, file reads and writes, the recent-files list
-  ai.rs                   Assistant settings and Keychain storage for API keys
+  ai.rs                   Assistant settings and credential-store storage for API keys
 index.html                Page layout and styles for the command bar, dialogs and printing
 ```
 
@@ -210,6 +238,8 @@ MIT, the same license as Mol*. See [LICENSE](LICENSE).
 The built app also contains Mol* and other open-source libraries, each under its own license (mostly MIT and Apache-2.0). Their notices are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which the app ships with. Keep that file with any copy of the app you distribute.
 
 ## Acknowledgements
+
+AlphaFold models come from the AlphaFold Protein Structure Database (Google DeepMind and EMBL-EBI) and are available under CC BY 4.0. If you publish them, cite the database as its website describes.
 
 This app wraps the Mol* viewer. If you use it in published work, please cite Mol*:
 

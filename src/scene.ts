@@ -3,6 +3,7 @@ import { Script } from 'molstar/lib/mol-script/script';
 import { StructureSelectionQuery } from 'molstar/lib/mol-plugin-state/helpers/structure-selection-query';
 import { clearStructureOverpaint, setStructureOverpaint } from 'molstar/lib/mol-plugin-state/helpers/structure-overpaint';
 import { Structure, StructureElement, StructureProperties, Unit } from 'molstar/lib/mol-model/structure';
+import type { ColorTheme } from 'molstar/lib/mol-theme/color';
 import { Color } from 'molstar/lib/mol-util/color';
 import { ColorNames } from 'molstar/lib/mol-util/color/names';
 
@@ -13,11 +14,24 @@ export type Representation = typeof REPRESENTATIONS[number];
 
 export const COLOR_SCHEMES = [
   'chain-id', 'element-symbol', 'secondary-structure', 'residue-name', 'hydrophobicity',
-  'sequence-id', 'uncertainty', 'entity-id', 'molecule-type',
+  'sequence-id', 'uncertainty', 'plddt-confidence', 'entity-id', 'molecule-type',
 ] as const;
 export type ColorScheme = typeof COLOR_SCHEMES[number];
 
+/** AlphaFold's per-residue confidence colors; registered by the quality-assessment extension in main.ts. */
+const PLDDT_THEME = 'plddt-confidence';
+
 export const PDB_ID = /^[0-9][a-z0-9]{3}$/i;
+
+const UNIPROT_ACCESSION = '(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})(?:-[0-9]+)?';
+/**
+ * What AlphaFold DB accepts: a UniProt accession, optionally with an isoform (P69905, Q14676-2), or
+ * a model ID (AF-P69905-F1, AF-0000000066074510), plus an optional version suffix ("-v6") that is
+ * ignored. UniProt accessions start with a letter, so they never clash with PDB IDs.
+ */
+export const ALPHAFOLD_ID = new RegExp(`^(?:${UNIPROT_ACCESSION}|AF-${UNIPROT_ACCESSION}-F[0-9]+|AF-[0-9]{10,})(?:-v[0-9]+)?$`, 'i');
+
+const ALPHAFOLD_API = 'https://www.alphafold.ebi.ac.uk/api/prediction/';
 
 const MAX_LIGANDS_LISTED = 20;
 
@@ -34,15 +48,50 @@ export class SceneActions {
   }
 
   async loadPdb(pdbId: string) {
-    const data = await this.plugin.builders.data.download({
-      url: `https://models.rcsb.org/${pdbId.toLowerCase()}.bcif`,
-      isBinary: true,
-    });
+    await this.loadBinaryCif(
+      `https://models.rcsb.org/${pdbId.toLowerCase()}.bcif`,
+      `Could not download ${pdbId.toUpperCase()} from RCSB. Check the ID; the log has details.`,
+    );
+  }
+
+  /**
+   * Downloads the newest AlphaFold DB prediction for a UniProt accession or model ID and shows it
+   * colored by per-residue confidence (pLDDT), as AlphaFold DB does. Returns the model ID loaded.
+   */
+  async loadAlphaFold(id: string): Promise<string> {
+    if (!ALPHAFOLD_ID.test(id.trim())) {
+      throw new Error(`'${id}' is not a UniProt accession (e.g. P69905) or AlphaFold DB model ID (e.g. AF-P69905-F1).`);
+    }
+    // AlphaFold DB pages show a version ("-v6"), but it isn't part of the ID; the API serves the newest.
+    const cleanId = id.trim().replace(/-v[0-9]+$/i, '').toUpperCase();
+    let response: Response;
+    try {
+      response = await fetch(ALPHAFOLD_API + encodeURIComponent(cleanId));
+    } catch {
+      throw new Error('Could not reach AlphaFold DB. Check your internet connection.');
+    }
+    if (!response.ok && response.status !== 404) throw new Error(`AlphaFold DB returned error ${response.status} for ${cleanId}.`);
+    // Unknown IDs, and proteins AlphaFold DB doesn't cover, return 404 or an empty object.
+    const entries: unknown = response.ok ? await response.json() : [];
+    const models = Array.isArray(entries) ? entries as { entryId?: string; bcifUrl?: string }[] : [];
+    const model = models.find(m => m.entryId?.toUpperCase() === cleanId) ?? models[0];
+    if (!model?.bcifUrl) throw new Error(`AlphaFold DB has no model for ${cleanId}.`);
+
+    const before = new Set(this.structures.map(s => s.cell.transform.ref));
+    await this.loadBinaryCif(model.bcifUrl, `Could not download the AlphaFold DB model ${model.entryId ?? cleanId}; the log has details.`);
+    const added = this.structures.filter(s => !before.has(s.cell.transform.ref));
+    await this.plugin.managers.structure.component.updateRepresentationsTheme(
+      added.flatMap(s => s.components),
+      { color: PLDDT_THEME as ColorTheme.BuiltIn },
+    );
+    return model.entryId ?? cleanId;
+  }
+
+  private async loadBinaryCif(url: string, failure: string) {
+    const data = await this.plugin.builders.data.download({ url, isBinary: true });
     // A failed download is reverted rather than thrown (the reason goes to the Mol* log), and
     // parsing would then fail with an unhelpful "Invalid data cell".
-    if (!data?.isOk) {
-      throw new Error(`Could not download ${pdbId.toUpperCase()} from RCSB. Check the ID; the log has details.`);
-    }
+    if (!data?.isOk) throw new Error(failure);
     const traj = await this.plugin.builders.structure.parseTrajectory(data, 'mmcif');
     await this.plugin.builders.structure.hierarchy.applyPreset(traj, 'default');
   }
@@ -112,9 +161,18 @@ export class SceneActions {
     if (!(COLOR_SCHEMES as readonly string[]).includes(scheme)) {
       throw new Error(`Unknown color scheme '${scheme}'. Use one of: ${COLOR_SCHEMES.join(', ')}.`);
     }
-    const components = this.structures.flatMap(s => s.components);
+    let structures = this.structures;
+    if (scheme === PLDDT_THEME) {
+      // Only predicted models carry pLDDT; experimental structures would all turn gray.
+      const theme = this.plugin.representation.structure.themes.colorThemeRegistry.get(PLDDT_THEME);
+      structures = structures.filter(s => s.cell.obj && theme.isApplicable({ structure: s.cell.obj.data }));
+      if (structures.length === 0) {
+        throw new Error('No loaded structure has pLDDT confidence values; only predicted models such as AlphaFold ones do.');
+      }
+    }
+    const components = structures.flatMap(s => s.components);
     await clearStructureOverpaint(this.plugin, components);
-    await this.plugin.managers.structure.component.updateRepresentationsTheme(components, { color: scheme as ColorScheme });
+    await this.plugin.managers.structure.component.updateRepresentationsTheme(components, { color: scheme as ColorTheme.BuiltIn });
   }
 
   /** Zooms the camera to the selection; with no selection, resets the view. */

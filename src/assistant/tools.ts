@@ -1,4 +1,5 @@
 import { COLOR_SCHEMES, REPRESENTATIONS, SceneActions } from '../scene';
+import { searchUniProt } from '../uniprot';
 import { ToolCall, ToolDefinition } from './types';
 
 export const SYSTEM_PROMPT = `You control the Mol* molecular viewer through the provided tools.
@@ -13,6 +14,11 @@ Selections use PyMOL syntax as implemented by Mol*:
 Each selection tool reports how many atoms matched. If a selection errors or matches nothing, correct it and retry.
 "Show only X" means hide everything first, then show X. Colors apply only to what is currently shown, so show things before coloring them.
 Each request starts with a summary of the scene; use its chain IDs and ligand codes in selections.
+
+Experimental structures come from the PDB (load_structure). Predicted structures come from AlphaFold DB (load_alphafold), by UniProt accession.
+Never guess a UniProt accession: unless the user gave one, call search_uniprot first (with the organism when the user names one) and use the best match.
+AlphaFold models load colored by pLDDT confidence; color_by plddt-confidence restores that coloring and only applies to predicted models.
+
 After acting, reply with one short sentence describing what you did. If the user asks a question, answer it briefly.`;
 
 const SELECTION = { type: 'string', description: 'PyMOL selection, e.g. "organic" or "chain A and resi 10-20".' };
@@ -25,6 +31,30 @@ export const TOOLS: ToolDefinition[] = [
       type: 'object',
       properties: { pdb_id: { type: 'string', description: 'Four-character PDB ID, e.g. 1cbs.' } },
       required: ['pdb_id'],
+    },
+  },
+  {
+    name: 'load_alphafold',
+    description: 'Download the AlphaFold DB predicted structure for a protein and add it to the scene, colored by pLDDT confidence.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'UniProt accession (e.g. P69905, or Q14676-2 for an isoform) or AlphaFold DB model ID (e.g. AF-P69905-F1).' },
+      },
+      required: ['id'],
+    },
+  },
+  {
+    name: 'search_uniprot',
+    description: 'Search UniProtKB by protein or gene name to find accessions for load_alphafold. '
+      + 'Returns up to 5 matches, best first, with reviewed (Swiss-Prot) entries preferred.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Protein or gene name, e.g. "SOD1" or "hemoglobin alpha".' },
+        organism: { type: 'string', description: 'Optional organism: a name such as "human" or "Mus musculus", or an NCBI taxonomy ID such as 9606.' },
+      },
+      required: ['query'],
     },
   },
   {
@@ -61,7 +91,8 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: 'color_by',
     description: 'Color all representations by a scheme, replacing colors set with the color tool. '
-      + 'sequence-id is a rainbow from N to C terminus; uncertainty uses the B-factor column (pLDDT in AlphaFold models).',
+      + 'sequence-id is a rainbow from N to C terminus; uncertainty is a gradient from the B-factor column (pLDDT in AlphaFold models); '
+      + 'plddt-confidence uses AlphaFold DB\'s four confidence colors and applies only to predicted models.',
     parameters: {
       type: 'object',
       properties: { scheme: { type: 'string', enum: [...COLOR_SCHEMES] } },
@@ -84,6 +115,12 @@ export async function runTool(scene: SceneActions, call: ToolCall): Promise<Reco
       case 'load_structure':
         await scene.loadPdb(args.pdb_id ?? '');
         return { scene: scene.describe() };
+      case 'load_alphafold':
+        return { loaded: await scene.loadAlphaFold(args.id ?? ''), scene: scene.describe() };
+      case 'search_uniprot': {
+        const results = await searchUniProt(args.query ?? '', args.organism);
+        return results.length > 0 ? { results } : { error: 'No UniProt entries matched. Try another name, or leave out the organism.' };
+      }
       case 'clear_scene':
         await scene.clear();
         return { scene: scene.describe() };

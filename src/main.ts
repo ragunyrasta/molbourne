@@ -1,3 +1,5 @@
+import { MAQualityAssessment } from 'molstar/lib/extensions/model-archive/quality-assessment/behavior';
+import { PluginSpec } from 'molstar/lib/mol-plugin/spec';
 import { createPluginUI } from 'molstar/lib/mol-plugin-ui';
 import { renderReact18 } from 'molstar/lib/mol-plugin-ui/react18';
 import { DefaultPluginUISpec } from 'molstar/lib/mol-plugin-ui/spec';
@@ -21,6 +23,9 @@ async function initMolstar() {
     render: renderReact18,
     spec: {
       ...spec,
+      // Adds the 'plddt-confidence' color theme (AlphaFold DB's confidence colors), as the full
+      // Mol* viewer does.
+      behaviors: [...spec.behaviors, PluginSpec.Behavior(MAQualityAssessment)],
       layout: {
         initial: {
           isExpanded: false,

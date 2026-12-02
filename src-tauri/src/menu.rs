@@ -28,7 +28,16 @@ const QUIT: &str = "quit";
 const TOGGLE_FULLSCREEN: &str = "toggle-fullscreen";
 
 /// Menu ids the frontend handles; keep in sync with src/menu.ts.
-const FRONTEND_ITEMS: [&str; 7] = ["settings", "open", "load-pdb", "save-session", "save-session-as", "export-image", "print"];
+const FRONTEND_ITEMS: [&str; 8] = [
+    "settings",
+    "open",
+    "load-pdb",
+    "load-alphafold",
+    "save-session",
+    "save-session-as",
+    "export-image",
+    "print",
+];
 
 static NEXT_WINDOW: AtomicUsize = AtomicUsize::new(1);
 
@@ -77,6 +86,7 @@ fn install_mac_menu(app: &AppHandle, recent: &Submenu<Wry>) -> tauri::Result<()>
         .item(&item(app, "open", "Open…", "CmdOrCtrl+O")?)
         .item(recent)
         .item(&item(app, "load-pdb", "Load from PDB…", "CmdOrCtrl+L")?)
+        .item(&item(app, "load-alphafold", "Load from AlphaFold DB…", "CmdOrCtrl+Shift+L")?)
         .separator()
         .close_window()
         .item(&item(app, "save-session", "Save Session", "CmdOrCtrl+S")?)
@@ -115,6 +125,7 @@ fn install_standard_menu(app: &AppHandle, recent: &Submenu<Wry>) -> tauri::Resul
         .item(&item(app, "open", "Open…", "CmdOrCtrl+O")?)
         .item(recent)
         .item(&item(app, "load-pdb", "Load from PDB…", "CmdOrCtrl+L")?)
+        .item(&item(app, "load-alphafold", "Load from AlphaFold DB…", "CmdOrCtrl+Shift+L")?)
         .separator()
         .item(&item(app, "save-session", "Save Session", "CmdOrCtrl+S")?)
         .item(&item(app, "save-session-as", "Save Session As…", "CmdOrCtrl+Shift+S")?)
