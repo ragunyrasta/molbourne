@@ -146,6 +146,8 @@ Type a request in plain English, for example:
 - `show only chain A as a cartoon colored by secondary structure`
 - `load 1ubq and zoom to residues 40 to 50`
 - `load the AlphaFold model of human SOD1`
+- `show a molecular surface and make it 50% transparent`
+- `make the surface over residues 40 to 50 transparent so the cartoon shows through`
 
 The assistant can:
 
@@ -154,6 +156,7 @@ The assistant can:
 - Show or hide atoms in any of these representations: cartoon, ball-and-stick, spacefill, molecular surface, gaussian surface, line, putty and backbone
 - Color a selection
 - Color by a scheme: chain, element, secondary structure, residue name, hydrophobicity, sequence (rainbow), uncertainty (B-factor or pLDDT), AlphaFold confidence, entity or molecule type
+- Make a selection transparent, in every representation or in just one, such as part of a molecular surface
 - Zoom the camera
 
 Its reply appears in a notification and in the Mol* log. It remembers earlier requests until you change its settings.
