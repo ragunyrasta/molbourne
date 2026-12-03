@@ -10,7 +10,7 @@ The app is named **Molbourne**; it was first called molstar-desktop. Two things 
 - The local folder (`vis/molstar-desktop`).
 - The bundle identifier `com.ragubharadwaj.molstar-desktop`. The settings folder and the Keychain service name both derive from it, so changing it would lose users' saved settings and API keys.
 
-This folder is its own git repository (default branch `main`, remote `ragunyrasta/molbourne` on GitHub, private). It sits inside the `Kitari` folder, which is a separate repository that ignores this folder, so run git commands from here.
+This folder is its own git repository (default branch `main`, remote `ragunyrasta/molbourne` on GitHub, public). It sits inside the `Kitari` folder, which is a separate repository that ignores this folder, so run git commands from here.
 
 ## Commands
 
