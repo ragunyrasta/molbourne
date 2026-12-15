@@ -1,3 +1,4 @@
+import { findPockets } from '../fpocket';
 import { COLOR_SCHEMES, REPRESENTATIONS, SceneActions } from '../scene';
 import { searchUniProt } from '../uniprot';
 import { ToolCall, ToolDefinition } from './types';
@@ -19,6 +20,7 @@ Each request starts with a summary of the scene; use its chain IDs and ligand co
 Experimental structures come from the PDB (load_structure). Predicted structures come from AlphaFold DB (load_alphafold), by UniProt accession.
 Never guess a UniProt accession: unless the user gave one, call search_uniprot first (with the organism when the user names one) and use the best match.
 AlphaFold models load colored by pLDDT confidence; color_by plddt-confidence restores that coloring and only applies to predicted models.
+find_pockets finds binding pockets with fpocket. To highlight a pocket, pass the selection it returns for that pocket to show, color or focus.
 
 After acting, reply with one short sentence describing what you did. If the user asks a question, answer it briefly.`;
 
@@ -127,6 +129,21 @@ export const TOOLS: ToolDefinition[] = [
     },
   },
   {
+    name: 'find_pockets',
+    description: 'Find cavities and likely binding pockets in one loaded structure with fpocket, which runs on this computer. '
+      + 'Returns the best-scoring pockets first, each with fpocket\'s descriptors, the residues lining it by chain, and a selection of those residues. '
+      + 'The descriptors include Druggability Score (0 to 1; above 0.5 suggests a druggable pocket) and Volume (cubic ångströms). '
+      + 'fpocket ignores water and most ligands (it keeps some cofactors, such as heme), so the site of a bound ligand is found as a pocket.',
+    parameters: {
+      type: 'object',
+      properties: {
+        structure: { type: 'string', description: 'Entry ID from the scene summary, e.g. 1CBS. Needed only when more than one structure is loaded.' },
+        selection: { type: 'string', description: 'Optional PyMOL selection of the atoms to analyze, e.g. "chain A". Omit to analyze the whole structure.' },
+        max_pockets: { type: 'number', description: 'How many pockets to return, best first. Default 10.' },
+      },
+    },
+  },
+  {
     name: 'focus',
     description: 'Zoom the camera to the selected atoms. Omit the selection to reset the view to everything.',
     parameters: { type: 'object', properties: { selection: SELECTION } },
@@ -167,6 +184,8 @@ export async function runTool(scene: SceneActions, call: ToolCall): Promise<Reco
       case 'color_by':
         await scene.colorBy(args.scheme ?? '');
         return { ok: true };
+      case 'find_pockets':
+        return await findPockets(scene, args.structure, args.selection, call.args.max_pockets == null ? undefined : Number(call.args.max_pockets));
       case 'focus': {
         const n = await scene.focus(args.selection);
         return n === undefined ? { ok: true } : matched(n);

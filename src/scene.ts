@@ -3,6 +3,7 @@ import { Script } from 'molstar/lib/mol-script/script';
 import { StructureSelectionQuery } from 'molstar/lib/mol-plugin-state/helpers/structure-selection-query';
 import { clearStructureOverpaint, setStructureOverpaint } from 'molstar/lib/mol-plugin-state/helpers/structure-overpaint';
 import { clearStructureTransparency, setStructureTransparency } from 'molstar/lib/mol-plugin-state/helpers/structure-transparency';
+import type { StructureRef } from 'molstar/lib/mol-plugin-state/manager/structure/hierarchy-state';
 import { StructureElement, StructureProperties, Unit } from 'molstar/lib/mol-model/structure';
 import type { ColorTheme } from 'molstar/lib/mol-theme/color';
 import { Color } from 'molstar/lib/mol-util/color';
@@ -269,21 +270,45 @@ export class SceneActions {
         return `${c.cell.obj?.label ?? 'component'} (${reprs || 'no representation'})`;
       });
       // The cell label is generic (e.g. "Assembly 1"), so lead with the entry ID to tell structures apart.
-      const name = `${structure.models[0]?.entryId ?? 'structure'} (${s.cell.obj?.label ?? 'model'})`;
+      const name = `${entryId(s)} (${s.cell.obj?.label ?? 'model'})`;
       return `- ${name}: ${structure.elementCount} atoms; chains ${[...chains].sort().join(', ')}; `
         + `ligands/ions ${ligandText}; shown: ${shown.join('; ') || 'nothing'}`;
     }).join('\n');
   }
 
   /**
-   * Compiles a PyMOL selection for each loaded structure, with the atoms it matches there. `ss`
-   * terms expand differently in each structure. Throws Mol*'s message when the syntax is unsupported.
+   * The atoms the selection matches (all of them without one) in one loaded structure, named by its
+   * entry ID as in describe(). The name can be left out when only one structure is loaded.
    */
-  private async select(selection?: string) {
+  async structureAtoms(structure?: string, selection?: string): Promise<{ name: string; loci: StructureElement.Loci }> {
+    const ref = this.structureNamed(structure);
+    const [target] = await this.select(selection, [ref]);
+    return { name: entryId(ref), loci: target.loci };
+  }
+
+  private structureNamed(name?: string): StructureRef {
+    const loaded = this.structures.filter(s => s.cell.obj);
+    if (loaded.length === 0) throw new Error('No structure is loaded.');
+    const names = loaded.map(entryId).join(', ');
+    if (!name?.trim()) {
+      if (loaded.length > 1) throw new Error(`More than one structure is loaded (${names}); name one.`);
+      return loaded[0];
+    }
+    const ref = loaded.find(s => entryId(s).toLowerCase() === name.trim().toLowerCase());
+    if (!ref) throw new Error(`No loaded structure is called '${name}'. Loaded: ${names}.`);
+    return ref;
+  }
+
+  /**
+   * Compiles a PyMOL selection for each loaded structure (or each one given), with the atoms it
+   * matches there. `ss` terms expand differently in each structure. Throws Mol*'s message when the
+   * syntax is unsupported.
+   */
+  private async select(selection?: string, structures = this.structures) {
     const text = selectionText(selection);
     checkSyntax(text); // report syntax errors even when no structure is loaded
     const targets = [];
-    for (const ref of this.structures) {
+    for (const ref of structures) {
       const structure = ref.cell.obj?.data;
       if (!structure) continue;
       const script = Script(await expandSecondaryStructure(this.plugin, text, structure), 'pymol');
@@ -291,6 +316,11 @@ export class SceneActions {
     }
     return targets;
   }
+}
+
+/** The structure's entry ID, such as 1CBS or AF-P69905-F1, by which describe() and the assistant name it. */
+function entryId(ref: StructureRef): string {
+  return ref.cell.obj?.data.models[0]?.entryId ?? 'structure';
 }
 
 function countAtoms(targets: { loci: StructureElement.Loci }[]): number {

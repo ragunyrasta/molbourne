@@ -15,6 +15,7 @@ The full Mol* web viewer runs inside a native macOS window. On top of it, the ap
 - Multiple viewer windows
 - AlphaFold predictions by UniProt accession, colored by confidence
 - A PyMOL-style command bar, with an AI assistant (Gemini, Claude or OpenAI) that takes requests in plain English
+- Binding-pocket detection with [fpocket](https://github.com/Discngine/fpocket), through the assistant
 
 The app is developed on macOS. GitHub Actions also builds Windows and Linux installers (see [Automatic builds](#automatic-builds)); on those systems the menus and messages follow local conventions, but they haven't been tried yet.
 
@@ -24,6 +25,7 @@ The app is developed on macOS. GitHub Actions also builds Windows and Linux inst
 - [Node.js](https://nodejs.org) 20.19+ or 22.12+ (required by Vite)
 - [Rust](https://rustup.rs) 1.85 or later (the backend uses the 2024 edition)
 - An internet connection, to load structures from the PDB and AlphaFold DB and to use the AI assistant
+- Optional: [fpocket](https://github.com/Discngine/fpocket), to find binding pockets (`brew install brewsci/bio/fpocket`)
 
 ## Getting started
 
@@ -147,6 +149,14 @@ Each model opens colored by AlphaFold's per-residue confidence (pLDDT), as on th
 
 To bring these colors back after changing them, ask the assistant to color by confidence.
 
+### Binding pockets
+
+The assistant can find cavities and likely binding pockets with [fpocket](https://github.com/Discngine/fpocket), which you install separately (`brew install brewsci/bio/fpocket` on macOS). The app looks for it on your `PATH` and in Homebrew's folders, so it is found even when you open the app from the Finder.
+
+Ask, for example, `find the pockets and show the most druggable one as a surface`. fpocket runs on your computer on the structure as loaded, or on part of it (`find pockets in chain A`). The assistant gets fpocket's descriptors for the best pockets, including its druggability score (0 to 1; above 0.5 suggests a druggable pocket) and volume, plus the residues lining each one, so it can show, color or zoom to any pocket and answer questions about them.
+
+fpocket ignores water and most ligands, keeping some cofactors such as heme, so the site of a bound ligand is found as a pocket. It can take at most 99,999 atoms; for larger structures, ask for one chain or a few.
+
 ### AI assistant
 
 Type a request in plain English, for example:
@@ -159,6 +169,8 @@ Type a request in plain English, for example:
 - `make the surface over residues 40 to 50 transparent so the cartoon shows through`
 - `make the molecular surface transparent everywhere except around the turns`
 - `make the edges between the transparent and solid parts of the surface sharp`
+- `find the binding pockets and zoom to the most druggable one`
+- `load 1cbs and find its binding pockets`
 
 The assistant can:
 
@@ -170,8 +182,9 @@ The assistant can:
 - Make a selection transparent, in every representation or in just one, such as part of a molecular surface
 - Turn color smoothing off on the surfaces shown, so transparent or painted patches get sharp edges instead of blending into the rest
 - Zoom the camera
+- Find binding pockets with fpocket, if it is installed (see [Binding pockets](#binding-pockets))
 
-Its reply appears in a notification and in the Mol* log. It remembers earlier requests until you change its settings.
+Its reply appears in a notification and in the Mol* log. The notification stays up longer for longer replies, up to a minute. It remembers earlier requests until you change its settings.
 
 **Setup.** Open **Settings…** (⌘,) and choose a provider, a model and an API key. Settings offers a few suggested models for each provider, and you can type any model ID.
 
@@ -193,9 +206,9 @@ Instead of saving a key, you can set the environment variable listed above. The 
 
 - What you typed
 - A short scene summary: entry IDs, chain IDs, ligand codes, atom counts and what is currently shown
-- The results of the assistant's actions (for example, how many atoms a selection matched)
+- The results of the assistant's actions (for example, how many atoms a selection matched, or the pockets fpocket found and the residues lining them)
 
-Atom coordinates and file contents are never sent.
+Atom coordinates and file contents are never sent. fpocket gets the structure's atoms, but it runs on your computer.
 
 Separately, protein searches go to [UniProt](https://www.uniprot.org), and AlphaFold models are downloaded from AlphaFold DB. Neither receives your API key.
 
@@ -220,6 +233,7 @@ src/                      Frontend: TypeScript + Vite, running the Mol* plugin U
   cli.ts                  Command bar: runs typed commands, sends everything else to the assistant
   scene.ts                Viewer actions (load from PDB or AlphaFold DB, show, hide, color, zoom) addressed by PyMOL selections
   uniprot.ts              UniProt search, used by the assistant to find accessions
+  fpocket.ts              Pocket search: writes a structure as PDB for fpocket and maps its pockets to residues
   platform.ts             Platform-specific wording (shortcuts, where keys are stored)
   settings.ts             Settings dialog
   assistant/              AI assistant: tool definitions, the tool-call loop, one adapter per provider
@@ -227,6 +241,7 @@ src-tauri/src/            Backend: Rust
   menu.rs                 Native menu bar, New Window, Open Recent, Help
   files.rs                Open/Save dialogs, file reads and writes, the recent-files list
   ai.rs                   Assistant settings and credential-store storage for API keys
+  fpocket.rs              Runs fpocket in a temporary folder and reads its results
 index.html                Page layout and styles for the command bar, dialogs and printing
 ```
 
@@ -241,7 +256,7 @@ index.html                Page layout and styles for the command bar, dialogs an
 ```sh
 npx tsc --noEmit                              # type-check the frontend
 cd src-tauri && cargo test                    # Rust unit tests
-cd src-tauri && cargo test -- --ignored       # also tests the Keychain (writes and deletes a test item)
+cd src-tauri && cargo test -- --ignored       # also tests the Keychain (writes and deletes a test item) and runs fpocket
 ```
 
 For editing, VS Code with the [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) and [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer) extensions is recommended.

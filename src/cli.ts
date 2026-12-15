@@ -9,6 +9,16 @@ const LOAD_TOAST_KEY = 'load';
 const COLOR_TOAST_KEY = 'color';
 const ZOOM_TOAST_KEY = 'zoom';
 
+/** Reply toasts stay up at least this long, and longer for long replies, up to the maximum. */
+const MIN_REPLY_MS = 8_000;
+const MAX_REPLY_MS = 60_000;
+/** About 15 characters a second, a comfortable reading pace. */
+const READING_MS_PER_CHAR = 65;
+
+function replyTimeout(reply: string) {
+  return Math.min(MAX_REPLY_MS, Math.max(MIN_REPLY_MS, reply.length * READING_MS_PER_CHAR));
+}
+
 function isColorName(name: string) {
   return Object.prototype.hasOwnProperty.call(ColorNames, name.toLowerCase());
 }
@@ -95,7 +105,7 @@ export class MolecularCLI {
         this.toast(name, `Working on: ${prompt}`, 120_000);
       });
       this.plugin.log.message(`${name}: ${reply}`);
-      this.toast(name, reply);
+      this.toast(name, reply, replyTimeout(reply));
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       this.plugin.log.error(`${name}: ${message}`);

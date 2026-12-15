@@ -1,5 +1,6 @@
 mod ai;
 mod files;
+mod fpocket;
 mod menu;
 
 use tauri::Manager;
@@ -39,6 +40,7 @@ pub fn run() {
             files::read_file,
             files::write_file,
             files::add_recent,
+            fpocket::run_fpocket,
             menu::print_window
         ])
         .run(tauri::generate_context!())
