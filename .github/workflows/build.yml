@@ -62,6 +62,19 @@ jobs:
             *) echo "::error::Release tag $TAG doesn't match version $version in src-tauri/tauri.conf.json. Change the version, or the tag, to match."; exit 1 ;;
           esac
 
+      # GitHub's "Cite this repository" box takes the version from CITATION.cff, so a version bump
+      # that misses that file would have people cite the wrong version. Runs on every push, so the
+      # mismatch shows up before a release. tr drops the carriage returns a Windows checkout adds.
+      - name: Check CITATION.cff has the app version
+        shell: bash
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          cited=$(tr -d '\r' < CITATION.cff | sed -nE 's/^version: *"?([^"]*)"?$/\1/p')
+          if [ "$cited" != "$version" ]; then
+            echo "::error file=CITATION.cff::CITATION.cff has version ${cited:-(none)}, but src-tauri/tauri.conf.json has $version. Update version and date-released in CITATION.cff."
+            exit 1
+          fi
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2

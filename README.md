@@ -67,7 +67,7 @@ The installers for the newest release are under **Assets** on the [latest releas
 
 Pre-releases don't appear there; they are in the [list of all releases](https://github.com/ragunyrasta/molbourne/releases).
 
-The repository is private, so downloading needs a GitHub account with access to it. Builds of other commits are on the repository's **Actions** tab: open a run and look under **Artifacts**, which are kept for 90 days. To start a build by hand, use **Run workflow** on the Actions tab.
+Builds of other commits are on the repository's **Actions** tab: open a run and look under **Artifacts**, which are kept for 90 days and need a GitHub account to download. To start a build by hand, use **Run workflow** on the Actions tab.
 
 ## Using the app
 
@@ -261,6 +261,14 @@ cd src-tauri && cargo test -- --ignored       # also tests the Keychain (writes 
 
 For editing, VS Code with the [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) and [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer) extensions is recommended.
 
+## Citing Molbourne
+
+If you use Molbourne in published work, please cite the version you used. The citation details are in [CITATION.cff](CITATION.cff); on GitHub, **Cite this repository** in the sidebar formats them in APA or BibTeX.
+
+Molbourne runs the Mol* viewer, so please also cite Mol*:
+
+> Sehnal D, Bittrich S, Deshpande M, Svobodová R, Berka K, Bazgier V, Velankar S, Burley SK, Koča J, Rose AS. Mol* Viewer: modern web app for 3D visualization and analysis of large biomolecular structures. *Nucleic Acids Research* 49(W1), W431–W437 (2021). [doi:10.1093/nar/gkab314](https://doi.org/10.1093/nar/gkab314)
+
 ## License
 
 MIT, the same license as Mol*. See [LICENSE](LICENSE).
@@ -269,8 +277,6 @@ The built app also contains Mol* and other open-source libraries, each under its
 
 ## Acknowledgements
 
+Molbourne is built on the [Mol*](https://molstar.org) viewer; see [Citing Molbourne](#citing-molbourne) for how to cite it.
+
 AlphaFold models come from the AlphaFold Protein Structure Database (Google DeepMind and EMBL-EBI) and are available under CC BY 4.0. If you publish them, cite the database as its website describes.
-
-This app wraps the Mol* viewer. If you use it in published work, please cite Mol*:
-
-> Sehnal D, Bittrich S, Deshpande M, Svobodová R, Berka K, Bazgier V, Velankar S, Burley SK, Koča J, Rose AS. Mol* Viewer: modern web app for 3D visualization and analysis of large biomolecular structures. *Nucleic Acids Research* 49(W1), W431–W437 (2021).

@@ -7,6 +7,7 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 ### Added
 
 - The assistant can find binding pockets with [fpocket](https://github.com/Discngine/fpocket), if it is installed (`brew install brewsci/bio/fpocket`). Ask, for example, "find the pockets and show the most druggable one as a surface". fpocket runs on your computer, on the whole structure or on part of it, such as one chain. The assistant gets each pocket's score, druggability, volume and other descriptors, plus the residues lining it, so it can show, color or zoom to a pocket and answer questions about it.
+- Molbourne can be cited. The repository has a `CITATION.cff` file, from which GitHub's **Cite this repository** button gives a citation in APA or BibTeX. From this release on, each release is archived on [Zenodo](https://zenodo.org) with a DOI of its own.
 
 ### Changed
 

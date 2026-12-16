@@ -1,0 +1,71 @@
+# Citation metadata for Molbourne (https://citation-file-format.github.io).
+#
+# GitHub turns this file into the "Cite this repository" box, and Zenodo reads title, authors,
+# abstract, keywords, license and message from it when it archives a release. Zenodo takes each
+# record's version and date from the release itself. Keep version and date-released in step with
+# the version in src-tauri/tauri.conf.json: the Build workflow fails when the versions differ.
+
+cff-version: 1.2.0
+message: >-
+  If you use Molbourne in published work, please cite the version you used.
+  Molbourne runs the Mol* viewer, so please also cite Mol*: Sehnal D, et al.
+  Mol* Viewer: modern web app for 3D visualization and analysis of large biomolecular
+  structures. Nucleic Acids Research 49(W1), W431–W437 (2021). doi:10.1093/nar/gkab314
+type: software
+title: Molbourne
+abstract: >-
+  Molbourne is a desktop version of the Mol* molecular viewer, built with Tauri. It adds what
+  the browser version lacks: a native menu bar with keyboard shortcuts, opening and saving
+  files and Mol* sessions on the local disk, PNG export and printing, and multiple viewer
+  windows. It loads entries from the PDB, and AlphaFold predictions by UniProt accession,
+  colored by per-residue confidence (pLDDT). A PyMOL-style command bar runs typed commands
+  such as load, color and zoom, with PyMOL selection syntax. Anything else typed there goes
+  to an AI assistant (Gemini, Claude or OpenAI, using the user's own API key) that carries out
+  requests in plain English through the viewer, and can find binding pockets with fpocket.
+authors:
+  - given-names: Ragu
+    family-names: Bharadwaj
+repository-code: "https://github.com/ragunyrasta/molbourne"
+license: MIT
+version: 0.0.4
+date-released: "2026-12-02"
+keywords:
+  - molecular visualization
+  - structural biology
+  - protein structure
+  - Mol*
+  - AlphaFold
+  - PyMOL
+  - binding pockets
+  - bioinformatics
+references:
+  - type: article
+    title: "Mol* Viewer: modern web app for 3D visualization and analysis of large biomolecular structures"
+    authors:
+      - given-names: David
+        family-names: Sehnal
+      - given-names: Sebastian
+        family-names: Bittrich
+      - given-names: Mandar
+        family-names: Deshpande
+      - given-names: Radka
+        family-names: Svobodová
+      - given-names: Karel
+        family-names: Berka
+      - given-names: Václav
+        family-names: Bazgier
+      - given-names: Sameer
+        family-names: Velankar
+      - given-names: Stephen K.
+        family-names: Burley
+      - given-names: Jaroslav
+        family-names: Koča
+      - given-names: Alexander S.
+        family-names: Rose
+    journal: Nucleic Acids Research
+    volume: 49
+    issue: W1
+    start: W431
+    end: W437
+    year: 2021
+    doi: 10.1093/nar/gkab314
