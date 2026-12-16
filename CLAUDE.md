@@ -64,7 +64,7 @@ The app's own code is MIT (`LICENSE`). `scripts/third-party-notices.mjs` writes 
 
 ### Citation and Zenodo
 
-`CITATION.cff` drives GitHub's "Cite this repository" box, and Zenodo archives each published GitHub release (pre-releases too, not drafts) and gives it a DOI. Zenodo reads the file from the release's tag but uses only `title`, `authors`, `abstract` (the record's description, used instead of the release notes), `keywords`, `license` and `message` (the record's notes). The record's version and date come from the release tag and publish time. Don't add a `.zenodo.json`: when one exists, Zenodo ignores `CITATION.cff` entirely. Validate changes with `cffconvert --validate`; Zenodo uses the same tool, and an invalid file makes the release fail to archive.
+`CITATION.cff` drives GitHub's "Cite this repository" box, and Zenodo archives each published GitHub release (pre-releases too, not drafts) and gives it a DOI. Zenodo reads the file from the release's tag but uses only `title`, `authors`, `abstract` (the record's description, used instead of the release notes), `keywords`, `license` and `message` (the record's notes). The record's version and date come from the release tag and publish time. Don't add a `.zenodo.json`: when one exists, Zenodo ignores `CITATION.cff` entirely. `doi` in `CITATION.cff` (and the README badge) is the concept DOI, 10.5281/zenodo.25277056, which resolves to the newest release; leave it, because each version's own DOI is minted only after its tag exists. Validate changes with `cffconvert --validate`; Zenodo uses the same tool, and an invalid file makes the release fail to archive.
 
 ### UI conventions
 

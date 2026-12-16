@@ -25,6 +25,9 @@ abstract: >-
 authors:
   - given-names: Ragu
     family-names: Bharadwaj
+# Zenodo's concept DOI, which always resolves to the newest release. Each release also gets a DOI
+# of its own, but only after its tag exists, so this file can't carry it.
+doi: 10.5281/zenodo.25277056
 repository-code: "https://github.com/ragunyrasta/molbourne"
 license: MIT
 version: 0.0.5

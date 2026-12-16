@@ -1,5 +1,7 @@
 # Molbourne
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25277056.svg)](https://doi.org/10.5281/zenodo.25277056)
+
 Molbourne is a desktop version of the [Mol*](https://molstar.org) molecular viewer, built with [Tauri 2](https://tauri.app).
 
 ![Molbourne showing superoxide dismutase (PDB 2C9V) as a molecular surface colored by element, with the Mol* state tree on the left, structure tools on the right, the assistant's reply in the log, and the PyMOL command bar along the bottom](docs/screenshot.png)
@@ -264,6 +266,8 @@ For editing, VS Code with the [Tauri](https://marketplace.visualstudio.com/items
 ## Citing Molbourne
 
 If you use Molbourne in published work, please cite the version you used. The citation details are in [CITATION.cff](CITATION.cff); on GitHub, **Cite this repository** in the sidebar formats them in APA or BibTeX.
+
+Each release, from 0.0.5 on, is archived on Zenodo with a DOI of its own. [10.5281/zenodo.25277056](https://doi.org/10.5281/zenodo.25277056) always leads to the newest release, and its Zenodo page lists every version's DOI; cite the DOI of the version you used.
 
 Molbourne runs the Mol* viewer, so please also cite Mol*:
 
