@@ -1,6 +1,8 @@
+import { isTauri } from '@tauri-apps/api/core';
 import { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { ColorNames } from 'molstar/lib/mol-util/color/names';
 import { Assistant } from './assistant';
+import { computeElectrostatics } from './electrostatics';
 import { ALPHAFOLD_ID, isValidSelection, PDB_ID, SceneActions } from './scene';
 import { showToast } from './toast';
 
@@ -8,6 +10,10 @@ const ASSISTANT_TOAST_KEY = 'assistant';
 const LOAD_TOAST_KEY = 'load';
 const COLOR_TOAST_KEY = 'color';
 const ZOOM_TOAST_KEY = 'zoom';
+const ELECTROSTATICS_TOAST_KEY = 'electrostatics';
+
+/** Entry IDs of the structures pdb2pqr adds, such as 1CBS-PQR and 1CBS-PQR-2. */
+const PQR_NAME = /-PQR(-\d+)?$/i;
 
 /** Reply toasts stay up at least this long, and longer for long replies, up to the maximum. */
 const MIN_REPLY_MS = 8_000;
@@ -27,6 +33,7 @@ export class MolecularCLI {
   private scene: SceneActions;
   private assistant: Assistant;
   private assistantBusy = false;
+  private electrostaticsBusy = false;
 
   constructor(private plugin: PluginUIContext) {
     this.scene = new SceneActions(plugin);
@@ -72,6 +79,16 @@ export class MolecularCLI {
         return;
       }
 
+      case 'electrostatics': {
+        // Syntax: electrostatics [<structure>] [<PyMOL selection>], e.g. "electrostatics chain A".
+        // Anything else, e.g. "electrostatics at pH 5", goes to the assistant.
+        const names = this.scene.structureNames();
+        const named = names.find(name => name.toLowerCase() === args[0]?.toLowerCase());
+        const selection = (named ? args.slice(1) : args).join(' ');
+        if (selection && !isValidSelection(selection)) break;
+        return this.electrostatics(named, selection);
+      }
+
       case 'color': {
         // Syntax: color <color_name>[, <PyMOL selection>]; no selection colors everything.
         const [colorName, selection] = rest.split(',').map(s => s.trim());
@@ -112,6 +129,55 @@ export class MolecularCLI {
       this.toast(`${name} error`, message, 15_000);
     } finally {
       this.assistantBusy = false;
+    }
+  }
+
+  /**
+   * Runs pdb2pqr (PARSE charges, pH 7) and APBS, as the assistant's compute_electrostatics does.
+   * With no structure named, uses the only one loaded, or else the only one pdb2pqr didn't make.
+   */
+  private async electrostatics(named: string | undefined, selection: string) {
+    const title = 'Electrostatics';
+    if (!isTauri()) {
+      this.toast(title, 'Electrostatics needs the desktop app, which runs pdb2pqr and APBS.', 8_000, ELECTROSTATICS_TOAST_KEY);
+      return;
+    }
+    if (this.electrostaticsBusy) {
+      this.toast(title, 'Still computing the previous electrostatics.', 8_000, ELECTROSTATICS_TOAST_KEY);
+      return;
+    }
+    let structure = named;
+    if (!structure) {
+      const names = this.scene.structureNames();
+      const originals = names.filter(name => !PQR_NAME.test(name));
+      if (names.length === 0) {
+        this.toast(`${title} error`, 'No structure is loaded.', 8_000, ELECTROSTATICS_TOAST_KEY);
+        return;
+      }
+      if (names.length > 1 && originals.length !== 1) {
+        this.toast(`${title} error`, `More than one structure is loaded (${names.join(', ')}); name one, e.g. electrostatics ${originals[0] ?? names[0]}.`,
+          15_000, ELECTROSTATICS_TOAST_KEY);
+        return;
+      }
+      structure = names.length > 1 ? originals[0] : names[0];
+    }
+    this.electrostaticsBusy = true;
+    try {
+      this.toast(title, `Running pdb2pqr and APBS on ${structure}${selection ? ` (${selection})` : ''}…`, 300_000, ELECTROSTATICS_TOAST_KEY);
+      const result = await computeElectrostatics(this.scene, { structure, selection });
+      const warnings = result.pdb2pqr_warnings ?? [];
+      for (const warning of warnings) this.plugin.log.warn(`pdb2pqr: ${warning}`);
+      const message = `Added ${result.structure} (${result.force_field} charges at pH ${result.ph}, net charge ${result.net_charge} e), `
+        + `its surface colored by potential: ${result.surface_colors}.`
+        + (warnings.length > 0 ? ` pdb2pqr gave ${warnings.length === 1 ? 'a warning' : `${warnings.length} warnings`}; see the log.` : '');
+      this.plugin.log.message(`Electrostatics: ${message}`);
+      this.toast(title, message, 15_000, ELECTROSTATICS_TOAST_KEY);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      this.plugin.log.error(`Electrostatics: ${message}`);
+      this.toast(`${title} error`, message, 15_000, ELECTROSTATICS_TOAST_KEY);
+    } finally {
+      this.electrostaticsBusy = false;
     }
   }
 

@@ -107,7 +107,19 @@
     cursor: pointer;
   }
   .app-dialog-link[hidden] { display: none; }
-  .settings-dialog { width: 400px; }
+  .settings-dialog { width: 460px; }
+  .app-dialog h2:not(:first-child) { margin-top: 22px; }
+  .app-dialog-error { margin: 12px 0 0; color: #c0392b; font-size: 12px; }
+  .app-dialog-error[hidden] { display: none; }
+  .app-dialog-path { display: flex; gap: 6px; }
+  .app-dialog-path input { flex: 1; min-width: 0; }
+  .app-dialog-path button {
+    padding: 4px 10px;
+    font: inherit;
+    border: 1px solid #b8b8b8;
+    border-radius: 6px;
+    background: #fff;
+  }
 
   /* File > Print prints a snapshot of the 3D view instead of the page (WebGL canvases print blank). */
   #print-snapshot { display: none; }

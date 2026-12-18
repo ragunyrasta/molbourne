@@ -4,6 +4,17 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- The assistant can add hydrogens and charges with [pdb2pqr](https://github.com/Electrostatics/pdb2pqr), setting protonation states with PROPKA at a pH you choose, and show a structure's electrostatic surface computed with [APBS](https://github.com/Electrostatics/apbs). Ask, for example, "show the electrostatic surface" or "assign charges at pH 5". The result is added as a new structure, such as `1CBS-PQR`, colored by partial charge, or with a molecular surface colored by the potential from red (negative) to blue (positive). Both programs run on your computer.
+- Settings has an **External programs** section for the paths of fpocket, pdb2pqr and APBS, with a **Choose…** button for each. For pdb2pqr, the path can be its virtual environment's folder. The README has directions for installing the programs on macOS, Windows and Linux.
+- An `electrostatics [<structure>] [<selection>]` command in the command bar does the same without the assistant, with PARSE charges at pH 7, for example `electrostatics` or `electrostatics chain A`.
+- The assistant can color by partial charge, for PQR files and the structures pdb2pqr produces.
+
+### Changed
+
+- fpocket's path can be set in Settings. Without one, Molbourne still looks on `PATH` and in Homebrew's folders, and now also in `~/.local/bin`.
+
 ## [0.0.6] - 2026-12-18
 
 ### Changed

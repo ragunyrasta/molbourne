@@ -6,15 +6,27 @@ import { showToast } from './toast';
 
 const TOAST_KEY = 'settings';
 
+/** One external program as `get_program_paths` (src-tauri/src/programs.rs) describes it. */
+interface ProgramStatus {
+  id: string;
+  name: string;
+  /** The path saved in Settings, if any. */
+  saved: string | null;
+  /** Whether the saved path still leads to the program. */
+  savedExists: boolean;
+  /** The copy used when no path is saved: the first on PATH or in the usual folders. */
+  found: string | null;
+}
+
 /**
  * Settings… (⌘, on macOS, Ctrl+, elsewhere): the assistant's provider, a model per provider, and
- * API keys. src-tauri/src/ai.rs stores keys in the system credential store; the page only ever
- * sends them.
+ * API keys; and the paths of the external programs (fpocket, pdb2pqr, APBS). src-tauri/src/ai.rs
+ * stores keys in the system credential store; the page only ever sends them.
  */
 export async function openSettings(plugin: PluginUIContext) {
   // A closed dialog may linger until its close handler runs, so only an open one blocks a second.
   if (document.querySelector('dialog.settings-dialog[open]')) return;
-  const config = await invoke<AiConfig>('get_ai_config');
+  const [config, programs] = await Promise.all([invoke<AiConfig>('get_ai_config'), invoke<ProgramStatus[]>('get_program_paths')]);
   const providers = Object.values(PROVIDERS);
   const models = Object.fromEntries(providers.map(p => [p.id, config.models[p.id] || p.defaultModel])) as Record<ProviderId, string>;
   /** Pending key changes per provider: a new key, or null to remove the saved one. */
@@ -36,6 +48,17 @@ export async function openSettings(plugin: PluginUIContext) {
       <input id="ai-key" type="password" autocomplete="off" spellcheck="false">
       <p class="app-dialog-note" id="ai-key-status"></p>
       <button type="button" class="app-dialog-link" id="ai-key-remove">Remove saved key</button>
+      <h2>External programs</h2>
+      <p class="app-dialog-note">The assistant runs these to find pockets (fpocket), assign charges (pdb2pqr) and compute electrostatics (APBS).
+        Set the path of each program, or of the virtual environment pdb2pqr is in.</p>
+      ${programs.map(p => `
+        <label for="program-${p.id}">${p.name}</label>
+        <div class="app-dialog-path">
+          <input id="program-${p.id}" autocomplete="off" spellcheck="false">
+          <button type="button" data-choose="${p.id}">Choose…</button>
+        </div>
+        <p class="app-dialog-note" id="program-${p.id}-status"></p>`).join('')}
+      <p class="app-dialog-error" id="program-error" hidden></p>
       <div class="app-dialog-buttons">
         <button value="save" class="app-dialog-default">Save</button>
         <button value="cancel" formnovalidate>Cancel</button>
@@ -79,6 +102,46 @@ export async function openSettings(plugin: PluginUIContext) {
     keyInput.placeholder = `Paste your ${provider.name} API key`;
     updateKeyStatus();
   };
+
+  const programInput = (p: ProgramStatus) => find<HTMLInputElement>(`program-${p.id}`);
+  const updateProgramStatus = (p: ProgramStatus) => {
+    const value = programInput(p).value.trim();
+    find<HTMLParagraphElement>(`program-${p.id}-status`).textContent = value
+      ? (value === p.saved && !p.savedExists ? `${p.name} is no longer at this path.` : '')
+      : p.found ? `Not set; using ${p.found}.` : 'Not set, and not found on PATH or in the usual folders.';
+  };
+  for (const p of programs) {
+    const input = programInput(p);
+    input.value = p.saved ?? '';
+    input.placeholder = `Path to ${p.name}`;
+    input.addEventListener('input', () => updateProgramStatus(p));
+    updateProgramStatus(p);
+  }
+  dialog.querySelectorAll<HTMLButtonElement>('button[data-choose]').forEach(button => button.addEventListener('click', async () => {
+    const p = programs.find(q => q.id === button.dataset.choose)!;
+    try {
+      const path = await invoke<string | null>('choose_program', { id: p.id });
+      if (path) programInput(p).value = path;
+      updateProgramStatus(p);
+    } catch (e) {
+      find<HTMLParagraphElement>(`program-${p.id}-status`).textContent = e instanceof Error ? e.message : String(e);
+    }
+  }));
+
+  // Program paths are checked and saved before the dialog closes, so a wrong one can be corrected.
+  const programError = find<HTMLParagraphElement>('program-error');
+  dialog.querySelector('form')!.addEventListener('submit', async event => {
+    if ((event.submitter as HTMLButtonElement | null)?.value !== 'save') return;
+    event.preventDefault();
+    try {
+      await invoke('save_program_paths', { paths: Object.fromEntries(programs.map(p => [p.id, programInput(p).value.trim()])) });
+      dialog.close('save');
+    } catch (e) {
+      programError.textContent = e instanceof Error ? e.message : String(e);
+      programError.hidden = false;
+      programError.scrollIntoView({ block: 'nearest' });
+    }
+  });
 
   providerSelect.addEventListener('change', () => {
     stash();

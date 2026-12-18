@@ -1,3 +1,4 @@
+import { assignCharges, computeElectrostatics, FORCE_FIELDS } from '../electrostatics';
 import { findPockets } from '../fpocket';
 import { COLOR_SCHEMES, REPRESENTATIONS, SceneActions } from '../scene';
 import { searchUniProt } from '../uniprot';
@@ -21,10 +22,20 @@ Experimental structures come from the PDB (load_structure). Predicted structures
 Never guess a UniProt accession: unless the user gave one, call search_uniprot first (with the organism when the user names one) and use the best match.
 AlphaFold models load colored by pLDDT confidence; color_by plddt-confidence restores that coloring and only applies to predicted models.
 find_pockets finds binding pockets with fpocket. To highlight a pocket, pass the selection it returns for that pocket to show, color or focus.
+assign_charges (pdb2pqr) and compute_electrostatics (pdb2pqr, then APBS) leave the original structure as it is and add a new one named like 1CBS-PQR, with hydrogens and charges; later tool calls about the result should name that structure. Hide the original if the user wants to see only the new one. Mention any pdb2pqr warnings that matter, such as ligands it left out.
+When the user asks to see the electrostatic potential, an electrostatic surface, or a surface colored by charge, call compute_electrostatics right away with its defaults (PARSE charges, pH 7) unless the user names others; don't ask first, and don't use assign_charges with color_by instead. Run it on the original structure, not on a -PQR one, and pass a selection only when the user asks for part of the structure, such as one chain.
 
 After acting, reply with one short sentence describing what you did. If the user asks a question, answer it briefly.`;
 
 const SELECTION = { type: 'string', description: 'PyMOL selection, e.g. "organic" or "chain A and resi 10-20".' };
+
+/** The options assign_charges and compute_electrostatics share. */
+const CHARGE_PARAMETERS = {
+  structure: { type: 'string', description: 'Entry ID from the scene summary, e.g. 1CBS. Needed only when more than one structure is loaded.' },
+  selection: { type: 'string', description: 'Optional PyMOL selection of the atoms to prepare, e.g. "chain A". Omit to use the whole structure.' },
+  ph: { type: 'number', description: 'pH for the protonation states. Default 7.' },
+  force_field: { type: 'string', enum: [...FORCE_FIELDS], description: 'Force field for charges and radii. Default PARSE.' },
+};
 
 export const TOOLS: ToolDefinition[] = [
   {
@@ -121,7 +132,8 @@ export const TOOLS: ToolDefinition[] = [
     name: 'color_by',
     description: 'Color all representations by a scheme, replacing colors set with the color tool. '
       + 'sequence-id is a rainbow from N to C terminus; uncertainty is a gradient from the B-factor column (pLDDT in AlphaFold models); '
-      + 'plddt-confidence uses AlphaFold DB\'s four confidence colors and applies only to predicted models.',
+      + 'plddt-confidence uses AlphaFold DB\'s four confidence colors and applies only to predicted models; '
+      + 'partial-charge (red negative, blue positive) applies only to structures with charges, such as those assign_charges adds.',
     parameters: {
       type: 'object',
       properties: { scheme: { type: 'string', enum: [...COLOR_SCHEMES] } },
@@ -140,6 +152,30 @@ export const TOOLS: ToolDefinition[] = [
         structure: { type: 'string', description: 'Entry ID from the scene summary, e.g. 1CBS. Needed only when more than one structure is loaded.' },
         selection: { type: 'string', description: 'Optional PyMOL selection of the atoms to analyze, e.g. "chain A". Omit to analyze the whole structure.' },
         max_pockets: { type: 'number', description: 'How many pockets to return, best first. Default 10.' },
+      },
+    },
+  },
+  {
+    name: 'assign_charges',
+    description: 'Prepare one loaded structure with pdb2pqr, which runs on this computer: it adds hydrogens, sets protonation states with PROPKA at the pH, '
+      + 'and gives each atom a charge and radius from the force field. The result is added to the scene as a new structure (e.g. 1CBS-PQR), '
+      + 'colored by partial charge (red negative, blue positive); the original is left as it is. Returns the new structure\'s name and net charge, '
+      + 'and pdb2pqr\'s warnings. pdb2pqr leaves out water, and ligands it has no parameters for.',
+    parameters: {
+      type: 'object',
+      properties: CHARGE_PARAMETERS,
+    },
+  },
+  {
+    name: 'compute_electrostatics',
+    description: 'Use this to show the electrostatic potential on a molecular surface. Computes the potential around one loaded structure with APBS (a Poisson–Boltzmann solver), after preparing it with pdb2pqr as assign_charges does; '
+      + 'both run on this computer and can take a minute for large structures. Adds the prepared structure as a new structure (e.g. 1CBS-PQR) '
+      + 'with a molecular surface colored by the potential: red negative, white neutral, blue positive. Returns the new structure\'s name and net charge, and pdb2pqr\'s warnings.',
+    parameters: {
+      type: 'object',
+      properties: {
+        ...CHARGE_PARAMETERS,
+        range: { type: 'number', description: 'Potential in kT/e at which the surface is fully red (negative) or blue (positive). Default 5.' },
       },
     },
   },
@@ -186,6 +222,10 @@ export async function runTool(scene: SceneActions, call: ToolCall): Promise<Reco
         return { ok: true };
       case 'find_pockets':
         return await findPockets(scene, args.structure, args.selection, call.args.max_pockets == null ? undefined : Number(call.args.max_pockets));
+      case 'assign_charges':
+        return await assignCharges(scene, chargeOptions(call.args));
+      case 'compute_electrostatics':
+        return await computeElectrostatics(scene, { ...chargeOptions(call.args), range: optionalNumber(call.args.range) });
       case 'focus': {
         const n = await scene.focus(args.selection);
         return n === undefined ? { ok: true } : matched(n);
@@ -196,6 +236,15 @@ export async function runTool(scene: SceneActions, call: ToolCall): Promise<Reco
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+function chargeOptions(args: Record<string, unknown>) {
+  const text = (value: unknown) => typeof value === 'string' ? value : undefined;
+  return { structure: text(args.structure), selection: text(args.selection), forceField: text(args.force_field), ph: optionalNumber(args.ph) };
+}
+
+function optionalNumber(value: unknown) {
+  return value == null ? undefined : Number(value);
 }
 
 function matched(atoms: number) {

@@ -2,6 +2,8 @@
 //! config directory), and API keys (the system credential store, falling back to environment
 //! variables). The credential store is the macOS Keychain, Windows Credential Manager, or the
 //! Secret Service on Linux; the code and settings file call them all "keychain".
+//!
+//! settings.json also holds the paths of the external programs set in Settings (programs.rs).
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -42,6 +44,8 @@ struct StoredSettings {
     models: BTreeMap<String, String>,
     /// Providers with a key in the credential store, so showing key status never reads the store.
     keychain_keys: BTreeSet<String>,
+    /// Paths of external programs by id ("fpocket", "pdb2pqr", "apbs"), checked by programs.rs.
+    program_paths: BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -95,6 +99,18 @@ fn store(app: &AppHandle, settings: &StoredSettings) -> Result<(), String> {
 fn keychain_entry(app: &AppHandle, provider: &str) -> Result<Entry, String> {
     Entry::new(&app.config().identifier, &format!("{provider}-api-key"))
         .map_err(|e| format!("Could not open {KEY_STORE}: {e}"))
+}
+
+/// The external programs' paths saved in Settings, by program id.
+pub(crate) fn program_paths(app: &AppHandle) -> BTreeMap<String, String> {
+    load(app).program_paths
+}
+
+/// Replaces the saved program paths; programs.rs checks them first.
+pub(crate) fn set_program_paths(app: &AppHandle, paths: BTreeMap<String, String>) -> Result<(), String> {
+    let mut settings = load(app);
+    settings.program_paths = paths;
+    store(app, &settings)
 }
 
 #[tauri::command]
@@ -185,15 +201,18 @@ mod tests {
     fn settings_round_trip_and_tolerate_missing_fields() {
         let parsed: StoredSettings = serde_json::from_str(r#"{"provider":"claude"}"#).unwrap();
         assert_eq!(parsed.provider.as_deref(), Some("claude"));
-        assert!(parsed.models.is_empty() && parsed.keychain_keys.is_empty());
+        assert!(parsed.models.is_empty() && parsed.keychain_keys.is_empty() && parsed.program_paths.is_empty());
 
         let mut settings = StoredSettings::default();
         settings.models.insert("openai".into(), "gpt-6.1-sol".into());
         settings.keychain_keys.insert("openai".into());
+        settings.program_paths.insert("apbs".into(), "/opt/homebrew/bin/apbs".into());
         let json = serde_json::to_string(&settings).unwrap();
         assert!(json.contains(r#""keychainKeys":["openai"]"#), "{json}");
+        assert!(json.contains(r#""programPaths":{"apbs":"/opt/homebrew/bin/apbs"}"#), "{json}");
         let back: StoredSettings = serde_json::from_str(&json).unwrap();
         assert_eq!(back.models.get("openai").map(String::as_str), Some("gpt-6.1-sol"));
+        assert_eq!(back.program_paths.get("apbs").map(String::as_str), Some("/opt/homebrew/bin/apbs"));
     }
 
     #[test]

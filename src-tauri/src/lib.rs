@@ -1,7 +1,9 @@
 mod ai;
+mod electrostatics;
 mod files;
 mod fpocket;
 mod menu;
+mod programs;
 
 use tauri::Manager;
 
@@ -41,6 +43,11 @@ pub fn run() {
             files::write_file,
             files::add_recent,
             fpocket::run_fpocket,
+            electrostatics::run_pdb2pqr,
+            electrostatics::run_apbs,
+            programs::get_program_paths,
+            programs::save_program_paths,
+            programs::choose_program,
             menu::print_window
         ])
         .run(tauri::generate_context!())

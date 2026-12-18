@@ -3,9 +3,12 @@ import { Script } from 'molstar/lib/mol-script/script';
 import { StructureSelectionQuery } from 'molstar/lib/mol-plugin-state/helpers/structure-selection-query';
 import { clearStructureOverpaint, setStructureOverpaint } from 'molstar/lib/mol-plugin-state/helpers/structure-overpaint';
 import { clearStructureTransparency, setStructureTransparency } from 'molstar/lib/mol-plugin-state/helpers/structure-transparency';
+import { DxProvider } from 'molstar/lib/mol-plugin-state/formats/volume';
 import type { StructureRef } from 'molstar/lib/mol-plugin-state/manager/structure/hierarchy-state';
 import { StructureElement, StructureProperties, Unit } from 'molstar/lib/mol-model/structure';
 import type { ColorTheme } from 'molstar/lib/mol-theme/color';
+import { ExternalVolumeColorThemeParams } from 'molstar/lib/mol-theme/color/external-volume';
+import { ParamDefinition as PD } from 'molstar/lib/mol-util/param-definition';
 import { Color } from 'molstar/lib/mol-util/color';
 import { ColorNames } from 'molstar/lib/mol-util/color/names';
 import { expandSecondaryStructure, withoutSecondaryStructure } from './secondary-structure';
@@ -20,12 +23,27 @@ const SURFACES: readonly string[] = ['molecular-surface', 'gaussian-surface'];
 
 export const COLOR_SCHEMES = [
   'chain-id', 'element-symbol', 'secondary-structure', 'residue-name', 'hydrophobicity',
-  'sequence-id', 'uncertainty', 'plddt-confidence', 'entity-id', 'molecule-type',
+  'sequence-id', 'uncertainty', 'plddt-confidence', 'partial-charge', 'entity-id', 'molecule-type',
 ] as const;
 export type ColorScheme = typeof COLOR_SCHEMES[number];
 
 /** AlphaFold's per-residue confidence colors; registered by the quality-assessment extension in main.ts. */
 const PLDDT_THEME = 'plddt-confidence';
+
+/**
+ * Schemes that only some structures carry data for, with the error when none does. colorBy applies
+ * them only where they can color, because elsewhere everything would turn one color.
+ */
+const DATA_SCHEMES: Partial<Record<ColorScheme, string>> = {
+  [PLDDT_THEME]: 'No loaded structure has pLDDT confidence values; only predicted models such as AlphaFold ones do.',
+  'partial-charge': 'No loaded structure has partial charges; only PQR files and the structures assign_charges and compute_electrostatics add do.',
+};
+
+/**
+ * Electrostatic potential on a surface, as APBS viewers usually show it: red negative, white
+ * neutral, blue positive, sampled 1.4 Å (a water radius) outside the surface, as ChimeraX does.
+ */
+const POTENTIAL_OFFSET = 1.4;
 
 export const PDB_ID = /^[0-9][a-z0-9]{3}$/i;
 
@@ -51,6 +69,11 @@ export class SceneActions {
 
   private get structures() {
     return this.plugin.managers.structure.hierarchy.current.structures;
+  }
+
+  /** The entry IDs of the loaded structures, such as 1CBS and 1CBS-PQR. */
+  structureNames(): string[] {
+    return this.structures.filter(s => s.cell.obj).map(entryId);
   }
 
   async loadPdb(pdbId: string) {
@@ -100,6 +123,61 @@ export class SceneActions {
     if (!data?.isOk) throw new Error(failure);
     const traj = await this.plugin.builders.structure.parseTrajectory(data, 'mmcif');
     await this.plugin.builders.structure.hierarchy.applyPreset(traj, 'default');
+  }
+
+  /**
+   * Adds a structure from text (here pdb2pqr's PQR output), shown as Mol* shows a new structure,
+   * and named `name`, or `name-2` and so on if that name is taken. Returns the new structure.
+   */
+  async loadStructureText(text: string, name: string, format: 'pqr'): Promise<StructureRef> {
+    const taken = new Set(this.structures.map(s => entryId(s).toLowerCase()));
+    let unique = name;
+    for (let n = 2; taken.has(unique.toLowerCase()); n++) unique = `${name}-${n}`;
+    const before = new Set(this.structures.map(s => s.cell.transform.ref));
+    // A PDB-style file without a HEADER record takes its entry ID from the data's label.
+    const data = await this.plugin.builders.data.rawData({ data: text, label: unique });
+    const traj = await this.plugin.builders.structure.parseTrajectory(data, format);
+    await this.plugin.builders.structure.hierarchy.applyPreset(traj, 'default');
+    const added = this.structures.find(s => !before.has(s.cell.transform.ref));
+    if (!added?.cell.obj) throw new Error(`Could not show ${unique}; the log has details.`);
+    return added;
+  }
+
+  /** The structure's entry ID, such as 1CBS or 1CBS-PQR, by which describe() and the assistant name it. */
+  nameOf(structure: StructureRef): string {
+    return entryId(structure);
+  }
+
+  /** Colors one structure's representations by a scheme, e.g. partial-charge for a new PQR structure. */
+  async colorStructureBy(structure: StructureRef, scheme: ColorScheme) {
+    await this.plugin.managers.structure.component.updateRepresentationsTheme(structure.components, { color: scheme as ColorTheme.BuiltIn });
+  }
+
+  /**
+   * Adds APBS's potential map (OpenDX text, in kT/e) to the scene as volume data, without showing it,
+   * and shows a molecular surface of the structure's polymer colored by the potential from -range
+   * (red) to +range (blue).
+   */
+  async showPotential(structure: StructureRef, dx: string, range: number) {
+    const label = `${entryId(structure)} potential (kT/e)`;
+    const data = await this.plugin.builders.data.rawData({ data: dx, label });
+    const { volume } = await DxProvider.parse(this.plugin, data, { entryId: label });
+    if (!volume.data) throw new Error('Could not read the potential map from APBS; the log has details.');
+    // The preset's polymer component, if there is one; the surface joins its cartoon.
+    const component = await this.plugin.builders.structure.tryCreateComponentStatic(structure.cell, 'polymer');
+    if (!component) throw new Error(`${entryId(structure)} has no polymer to draw a surface around.`);
+    const defaults = PD.getDefaultValues(ExternalVolumeColorThemeParams);
+    await this.plugin.builders.structure.representation.addRepresentation(component, {
+      type: 'molecular-surface',
+      color: 'external-volume',
+      colorParams: {
+        ...defaults,
+        // Mol* fills in getValue from the ref when it applies the theme.
+        volume: { ...defaults.volume, ref: volume.ref },
+        coloring: { name: 'absolute-value', params: { ...defaults.coloring.params, domain: { name: 'custom', params: [-range, range] } } },
+        normalOffset: POTENTIAL_OFFSET,
+      },
+    });
   }
 
   async clear() {
@@ -220,13 +298,11 @@ export class SceneActions {
       throw new Error(`Unknown color scheme '${scheme}'. Use one of: ${COLOR_SCHEMES.join(', ')}.`);
     }
     let structures = this.structures;
-    if (scheme === PLDDT_THEME) {
-      // Only predicted models carry pLDDT; experimental structures would all turn gray.
-      const theme = this.plugin.representation.structure.themes.colorThemeRegistry.get(PLDDT_THEME);
+    const missing = DATA_SCHEMES[scheme as ColorScheme];
+    if (missing) {
+      const theme = this.plugin.representation.structure.themes.colorThemeRegistry.get(scheme);
       structures = structures.filter(s => s.cell.obj && theme.isApplicable({ structure: s.cell.obj.data }));
-      if (structures.length === 0) {
-        throw new Error('No loaded structure has pLDDT confidence values; only predicted models such as AlphaFold ones do.');
-      }
+      if (structures.length === 0) throw new Error(missing);
     }
     const components = structures.flatMap(s => s.components);
     await clearStructureOverpaint(this.plugin, components);

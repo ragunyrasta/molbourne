@@ -18,6 +18,7 @@ The full Mol* web viewer runs inside a native macOS window. On top of it, the ap
 - AlphaFold predictions by UniProt accession, colored by confidence
 - A PyMOL-style command bar, with an AI assistant (Gemini, Claude or OpenAI) that takes requests in plain English
 - Binding-pocket detection with [fpocket](https://github.com/Discngine/fpocket), through the assistant
+- Electrostatic potential on the molecular surface: charges and protonation states from [pdb2pqr](https://github.com/Electrostatics/pdb2pqr) (PARSE by default), then the Poisson–Boltzmann solver [APBS](https://github.com/Electrostatics/apbs), with the surface colored red (negative) to blue (positive). Ask the assistant, or type `electrostatics` in the command bar
 
 The app is developed on macOS. GitHub Actions also builds Windows and Linux installers (see [Automatic builds](#automatic-builds)); on those systems the menus and messages follow local conventions, but they haven't been tried yet.
 
@@ -27,7 +28,7 @@ The app is developed on macOS. GitHub Actions also builds Windows and Linux inst
 - [Node.js](https://nodejs.org) 20.19+ or 22.12+ (required by Vite)
 - [Rust](https://rustup.rs) 1.85 or later (the backend uses the 2024 edition)
 - An internet connection, to load structures from the PDB and AlphaFold DB and to use the AI assistant
-- Optional: [fpocket](https://github.com/Discngine/fpocket), to find binding pockets (`brew install brewsci/bio/fpocket`)
+- Optional: fpocket, pdb2pqr and APBS, for pockets, charges and electrostatics. Install them yourself and set their paths in Settings (see [External programs](#external-programs)).
 
 ## Getting started
 
@@ -38,7 +39,7 @@ npm run tauri dev
 
 This starts the Vite dev server on port 1420 and opens the app. The frontend reloads on save, and the Rust backend rebuilds when you change it. The first run compiles all the Rust dependencies and takes a few minutes.
 
-To work on the viewer alone, `npm run dev` serves it at http://localhost:1420 in an ordinary browser. The menu bar, file dialogs and the assistant need the desktop app and are not available there. The typed commands still work.
+To work on the viewer alone, `npm run dev` serves it at http://localhost:1420 in an ordinary browser. The menu bar, file dialogs and the assistant need the desktop app and are not available there. The typed commands still work, except `electrostatics`, which runs programs on your computer.
 
 ## Building the app
 
@@ -88,7 +89,7 @@ Each window opens maximized, filling the screen while the menu bar and Dock stay
 | File › Save Session As… | ⇧⌘S | Saves the session to a new file |
 | File › Export Image… | ⇧⌘E | Saves the 3D view as a PNG, using Mol*'s screenshot settings |
 | File › Print… | ⌘P | Prints the 3D view |
-| Molbourne › Settings… | ⌘, | AI assistant provider, model and API key |
+| Molbourne › Settings… | ⌘, | AI assistant provider, model and API key, and the paths of fpocket, pdb2pqr and APBS |
 | Help › Mol* Documentation | | Opens the Mol* viewer docs in your browser |
 
 On Windows and Linux, the menus follow those systems' conventions:
@@ -119,6 +120,7 @@ The `PyMOL>` bar at the bottom of the window accepts these commands:
 | `color <color>[, <selection>]` | `color red, chain A` | Colors the selection (or everything) with a CSS color name |
 | `zoom [<selection>]` | `zoom resn HEM` | Zooms to the selection; with no selection, shows everything |
 | `reset` | `reset` | Resets the camera |
+| `electrostatics [<structure>] [<selection>]` | `electrostatics chain A` | Charges the structure with pdb2pqr (PARSE charges, pH 7), runs APBS, and adds the result with a molecular surface colored by the potential (see [Charges and electrostatics](#charges-and-electrostatics)) |
 
 Selections use PyMOL syntax as implemented by Mol*. For example:
 
@@ -151,13 +153,119 @@ Each model opens colored by AlphaFold's per-residue confidence (pLDDT), as on th
 
 To bring these colors back after changing them, ask the assistant to color by confidence.
 
+### External programs
+
+Three of the assistant's abilities use command-line programs that run on your computer. Molbourne doesn't include them, so you install them yourself and then tell Molbourne where they are in Settings.
+
+| Program | Used for | Needs |
+|---|---|---|
+| [fpocket](https://github.com/Discngine/fpocket) | [Binding pockets](#binding-pockets) | Nothing else. There is no Windows version. |
+| [pdb2pqr](https://github.com/Electrostatics/pdb2pqr) | [Charges and electrostatics](#charges-and-electrostatics) | Python 3.10 or later. Install it in a virtual environment. PROPKA, which pdb2pqr uses for protonation states, is installed with it. |
+| [APBS](https://github.com/Electrostatics/apbs) | [Charges and electrostatics](#charges-and-electrostatics) | pdb2pqr, which prepares APBS's input. |
+
+Molbourne is developed and tested on macOS. The Windows and Linux directions below follow each program's own instructions, but haven't been tried with Molbourne yet.
+
+#### macOS
+
+```sh
+# fpocket and APBS, from the brewsci/bio Homebrew tap
+brew install brewsci/bio/fpocket brewsci/bio/apbs
+
+# pdb2pqr, in its own virtual environment
+python3 -m venv ~/.venvs/pdb2pqr
+~/.venvs/pdb2pqr/bin/pip install pdb2pqr
+```
+
+The paths to set in Settings are then:
+
+- fpocket: `/opt/homebrew/bin/fpocket` (`/usr/local/bin/fpocket` on an Intel Mac)
+- pdb2pqr: `~/.venvs/pdb2pqr/bin/pdb2pqr`, or just the environment's folder, `~/.venvs/pdb2pqr`
+- APBS: `/opt/homebrew/bin/apbs` (`/usr/local/bin/apbs` on an Intel Mac)
+
+Homebrew has prebuilt fpocket and APBS only for Apple silicon, so on an Intel Mac it compiles them, which takes a while.
+
+#### Linux
+
+```sh
+# APBS (Debian 12 and later, Ubuntu 24.04 and later; Ubuntu 22.04 has an older APBS, 3.0)
+sudo apt install apbs
+
+# pdb2pqr, in its own virtual environment (python3-venv provides venv on Debian and Ubuntu)
+sudo apt install python3-venv
+python3 -m venv ~/.venvs/pdb2pqr
+~/.venvs/pdb2pqr/bin/pip install pdb2pqr
+
+# fpocket has no apt package; build it from source
+sudo apt install build-essential git libnetcdf-dev
+git clone https://github.com/Discngine/fpocket.git
+cd fpocket && make && sudo make install
+```
+
+The paths to set in Settings are then:
+
+- fpocket: `/usr/local/bin/fpocket`
+- pdb2pqr: `~/.venvs/pdb2pqr/bin/pdb2pqr`, or the environment's folder, `~/.venvs/pdb2pqr`
+- APBS: `/usr/bin/apbs`
+
+If you use conda, conda-forge has all three for Linux and macOS (`conda install -c conda-forge fpocket pdb2pqr apbs`). Then set each path to the program in your environment's `bin` folder, which `which fpocket` shows while the environment is active.
+
+#### Windows
+
+fpocket has no Windows version, so pocket detection isn't available on Windows.
+
+1. pdb2pqr: install Python 3.10 or later from [python.org](https://www.python.org/downloads/windows/), then in PowerShell:
+
+   ```powershell
+   py -m venv $env:USERPROFILE\venvs\pdb2pqr
+   & $env:USERPROFILE\venvs\pdb2pqr\Scripts\pip install pdb2pqr
+   ```
+
+2. APBS: from the [APBS releases page](https://github.com/Electrostatics/apbs/releases), download `APBS-<version>.Windows.zip` (for example `APBS-3.5.0.Windows.zip`) and unzip it into a folder you'll keep, such as your user folder. Leave its `bin` folder as it is: `apbs.exe` needs the DLLs next to it.
+
+The paths to set in Settings are then:
+
+- pdb2pqr: `%USERPROFILE%\venvs\pdb2pqr\Scripts\pdb2pqr.exe`, or the environment's folder, `%USERPROFILE%\venvs\pdb2pqr`
+- APBS: `...\APBS-3.5.0.Windows\bin\apbs.exe`, in the folder where you unzipped it
+
+#### Setting the paths
+
+Open **Settings…** (⌘, on macOS; File › Settings…, Ctrl+, on Windows and Linux). Under **External programs**, set the path of each program you installed:
+
+- Type or paste the path, or click **Choose…** to pick the program's file.
+- For pdb2pqr, you can give the virtual environment's folder instead; Molbourne finds pdb2pqr in its `bin` folder (`Scripts` on Windows). You don't need to activate the environment.
+- A path may start with `~` for your home folder.
+
+**Save** checks each path and refuses one that doesn't lead to the program; Molbourne only runs files called `fpocket`, `pdb2pqr` (or `pdb2pqr30`) and `apbs` (with `.exe` on Windows).
+
+Set the paths even if the programs work in your terminal. An app opened from the Finder, the Start menu or a desktop launcher doesn't see the `PATH` your terminal sets up, or an activated virtual environment. When a path is left empty, Molbourne looks for the program on its own `PATH`, in Homebrew's folders and in `~/.local/bin` (where `pipx` and `uv tool` install commands), and Settings shows the copy it found; a pdb2pqr in a virtual environment isn't found that way.
+
 ### Binding pockets
 
-The assistant can find cavities and likely binding pockets with [fpocket](https://github.com/Discngine/fpocket), which you install separately (`brew install brewsci/bio/fpocket` on macOS). The app looks for it on your `PATH` and in Homebrew's folders, so it is found even when you open the app from the Finder.
+The assistant can find cavities and likely binding pockets with [fpocket](https://github.com/Discngine/fpocket), which you install separately (see [External programs](#external-programs)).
 
 Ask, for example, `find the pockets and show the most druggable one as a surface`. fpocket runs on your computer on the structure as loaded, or on part of it (`find pockets in chain A`). The assistant gets fpocket's descriptors for the best pockets, including its druggability score (0 to 1; above 0.5 suggests a druggable pocket) and volume, plus the residues lining each one, so it can show, color or zoom to any pocket and answer questions about them.
 
 fpocket ignores water and most ligands, keeping some cofactors such as heme, so the site of a bound ligand is found as a pocket. It can take at most 99,999 atoms; for larger structures, ask for one chain or a few.
+
+### Charges and electrostatics
+
+The assistant can prepare a structure with [pdb2pqr](https://github.com/Electrostatics/pdb2pqr) and compute its electrostatic potential with [APBS](https://github.com/Electrostatics/apbs), which you install separately (see [External programs](#external-programs)). Ask, for example:
+
+- `show the electrostatic potential on the surface`
+- `add hydrogens and charges`
+- `assign charges at pH 5 with the AMBER force field`
+- `show the electrostatic surface of chain A`
+- `make the electrostatic surface colors range from -2 to 2`
+
+**Charges (pdb2pqr).** pdb2pqr adds hydrogens and missing heavy atoms, sets protonation states with PROPKA at the pH you give (7 by default), and gives each atom a charge and radius from a force field: PARSE by default, or AMBER, CHARMM, PEOEPB, SWANSON or TYL06. The result is added to the scene as a new structure, such as `1CBS-PQR`, colored by partial charge: red negative, white neutral, blue positive, from −1 to +1 e. The original structure stays as it was. The assistant reports the result's net charge and any warnings from pdb2pqr.
+
+pdb2pqr removes water, and leaves out ligands it has no parameters for, which is most of them. Where an atom has alternate locations, only the first is used; in a biological assembly built by symmetry, only the first copy of each chain is used.
+
+**Electrostatics (APBS).** When you ask to see the electrostatic potential on the surface, or type `electrostatics` in the command bar, Molbourne does both steps in one go: it charges the structure with pdb2pqr (PARSE charges at pH 7, unless you ask for others), then runs APBS. APBS solves the Poisson–Boltzmann equation on a grid around the structure that pdb2pqr prepared, using the input file pdb2pqr writes for it: linearized Poisson–Boltzmann, dielectric 2 inside the molecule and 78.54 for water, 298.15 K, no salt. Molbourne adds the prepared structure (`1CBS-PQR`) with a molecular surface colored by the potential, sampled 1.4 Å outside the surface: red at −5 kT/e or below, white at 0, blue at +5 kT/e or above. You can ask for another range. The potential map itself is added to the Mol* state tree, from where you can also show it as isosurfaces.
+
+APBS can take a minute and a lot of memory on large structures: a 137-residue protein needs about 0.8 GB. The input to either program can have at most 99,999 atoms; for larger structures, ask for one chain or a few. A structure too large for one APBS grid is refused with a message asking for a smaller selection.
+
+PQR files you open with **File › Open…** carry charges too. To color them by charge, ask the assistant to color by partial charge.
 
 ### AI assistant
 
@@ -173,6 +281,9 @@ Type a request in plain English, for example:
 - `make the edges between the transparent and solid parts of the surface sharp`
 - `find the binding pockets and zoom to the most druggable one`
 - `load 1cbs and find its binding pockets`
+- `load 1cbs and show the electrostatic potential on its surface`
+- `show the electrostatic potential of chain A at pH 5 with the AMBER force field`
+- `make the electrostatic surface colors range from -2 to 2`
 
 The assistant can:
 
@@ -180,11 +291,12 @@ The assistant can:
 - Look up a protein's UniProt accession by name and species, so you don't need to know it
 - Show or hide atoms in any of these representations: cartoon, ball-and-stick, spacefill, molecular surface, gaussian surface, line, putty and backbone
 - Color a selection
-- Color by a scheme: chain, element, secondary structure, residue name, hydrophobicity, sequence (rainbow), uncertainty (B-factor or pLDDT), AlphaFold confidence, entity or molecule type
+- Color by a scheme: chain, element, secondary structure, residue name, hydrophobicity, sequence (rainbow), uncertainty (B-factor or pLDDT), AlphaFold confidence, partial charge, entity or molecule type
 - Make a selection transparent, in every representation or in just one, such as part of a molecular surface
 - Turn color smoothing off on the surfaces shown, so transparent or painted patches get sharp edges instead of blending into the rest
 - Zoom the camera
 - Find binding pockets with fpocket, if it is installed (see [Binding pockets](#binding-pockets))
+- Add hydrogens and charges with pdb2pqr, and compute the electrostatic potential with APBS and show it on the molecular surface, if they are installed (see [Charges and electrostatics](#charges-and-electrostatics))
 
 Its reply appears in a notification and in the Mol* log. The notification stays up longer for longer replies, up to a minute. It remembers earlier requests until you change its settings.
 
@@ -208,9 +320,9 @@ Instead of saving a key, you can set the environment variable listed above. The 
 
 - What you typed
 - A short scene summary: entry IDs, chain IDs, ligand codes, atom counts and what is currently shown
-- The results of the assistant's actions (for example, how many atoms a selection matched, or the pockets fpocket found and the residues lining them)
+- The results of the assistant's actions (for example, how many atoms a selection matched, the pockets fpocket found and the residues lining them, or pdb2pqr's warnings and the net charge)
 
-Atom coordinates and file contents are never sent. fpocket gets the structure's atoms, but it runs on your computer.
+Atom coordinates and file contents are never sent. fpocket, pdb2pqr and APBS get the structure's atoms, but they run on your computer.
 
 Separately, protein searches go to [UniProt](https://www.uniprot.org), and AlphaFold models are downloaded from AlphaFold DB. Neither receives your API key.
 
@@ -224,7 +336,7 @@ Its settings folder is `com.ragubharadwaj.molstar-desktop`, inside:
 - Windows: `%APPDATA%\`
 - Linux: `~/.config/`
 
-That folder holds `settings.json` (assistant provider and model choices) and `recent-files.json` (the Open Recent list). API keys are in the credential store under `com.ragubharadwaj.molstar-desktop`, one entry per provider, such as `claude-api-key`.
+That folder holds `settings.json` (assistant provider and model choices, and the paths of the external programs) and `recent-files.json` (the Open Recent list). API keys are in the credential store under `com.ragubharadwaj.molstar-desktop`, one entry per provider, such as `claude-api-key`.
 
 ## How it works
 
@@ -235,7 +347,9 @@ src/                      Frontend: TypeScript + Vite, running the Mol* plugin U
   cli.ts                  Command bar: runs typed commands, sends everything else to the assistant
   scene.ts                Viewer actions (load from PDB or AlphaFold DB, show, hide, color, zoom) addressed by PyMOL selections
   uniprot.ts              UniProt search, used by the assistant to find accessions
-  fpocket.ts              Pocket search: writes a structure as PDB for fpocket and maps its pockets to residues
+  pdb.ts                  Writes loaded atoms as PDB text, the input of fpocket and pdb2pqr
+  fpocket.ts              Pocket search: runs fpocket and maps its pockets to residues
+  electrostatics.ts       Charges and electrostatics: runs pdb2pqr and APBS and shows their results
   platform.ts             Platform-specific wording (shortcuts, where keys are stored)
   settings.ts             Settings dialog
   assistant/              AI assistant: tool definitions, the tool-call loop, one adapter per provider
@@ -243,7 +357,9 @@ src-tauri/src/            Backend: Rust
   menu.rs                 Native menu bar, New Window, Open Recent, Help
   files.rs                Open/Save dialogs, file reads and writes, the recent-files list
   ai.rs                   Assistant settings and credential-store storage for API keys
+  programs.rs             Finds fpocket, pdb2pqr and APBS, and checks the paths set in Settings
   fpocket.rs              Runs fpocket in a temporary folder and reads its results
+  electrostatics.rs       Runs pdb2pqr, and APBS on its output, in a temporary folder
 index.html                Page layout and styles for the command bar, dialogs and printing
 ```
 
@@ -258,8 +374,10 @@ index.html                Page layout and styles for the command bar, dialogs an
 ```sh
 npx tsc --noEmit                              # type-check the frontend
 cd src-tauri && cargo test                    # Rust unit tests
-cd src-tauri && cargo test -- --ignored       # also tests the Keychain (writes and deletes a test item) and runs fpocket
+cd src-tauri && cargo test -- --ignored       # also tests the Keychain (writes and deletes a test item) and runs fpocket, pdb2pqr and APBS
 ```
+
+The tests that run fpocket, pdb2pqr and APBS look for them on `PATH` and in the usual folders. For a pdb2pqr in a virtual environment, set `MOLBOURNE_PDB2PQR` to its path, for example `MOLBOURNE_PDB2PQR=~/.venvs/pdb2pqr/bin/pdb2pqr cargo test -- --ignored`.
 
 For editing, VS Code with the [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) and [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer) extensions is recommended.
 

@@ -4,24 +4,19 @@
 //! and the serial numbers of the atoms lining it, which the frontend maps back to residues.
 
 use std::{
-    env, fs,
+    fs,
     io::ErrorKind,
-    path::PathBuf,
+    path::Path,
     process::{Command, Output},
-    sync::atomic::{AtomicU32, Ordering},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 use serde::Serialize;
+use tauri::AppHandle;
+
+use crate::programs::{self, TempDir};
 
 /// fpocket names its output after the input: `structure_out/structure_info.txt` and so on.
 const INPUT_NAME: &str = "structure";
-
-/// Folders where Homebrew puts fpocket. An app opened from the Finder gets a minimal PATH without them.
-const EXTRA_DIRS: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin"];
-
-const NOT_FOUND: &str = "fpocket is not installed, or not in a folder the app searches. \
-    On macOS, install it with Homebrew: brew install brewsci/bio/fpocket";
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Pocket {
@@ -35,19 +30,19 @@ pub struct Pocket {
 
 /// Runs fpocket on a structure given as PDB text; returns its pockets, best first.
 #[tauri::command]
-pub async fn run_fpocket(pdb: String) -> Result<Vec<Pocket>, String> {
+pub async fn run_fpocket(app: AppHandle, pdb: String) -> Result<Vec<Pocket>, String> {
+    let fpocket = programs::find(&app, &programs::FPOCKET)?;
     // fpocket can take a while on large structures; keep it off the async runtime's threads.
-    tauri::async_runtime::spawn_blocking(move || run(&pdb))
+    tauri::async_runtime::spawn_blocking(move || run(&fpocket, &pdb))
         .await
         .map_err(|e| format!("fpocket did not finish: {e}"))?
 }
 
-fn run(pdb: &str) -> Result<Vec<Pocket>, String> {
-    let fpocket = find_fpocket().ok_or(NOT_FOUND)?;
-    let dir = TempDir::new()?;
+fn run(fpocket: &Path, pdb: &str) -> Result<Vec<Pocket>, String> {
+    let dir = TempDir::new("fpocket")?;
     let input = format!("{INPUT_NAME}.pdb");
     fs::write(dir.0.join(&input), pdb).map_err(|e| format!("Could not write fpocket's input: {e}"))?;
-    let output = Command::new(&fpocket)
+    let output = Command::new(fpocket)
         .args(["-f", &input])
         .current_dir(&dir.0)
         .output()
@@ -72,15 +67,6 @@ fn run(pdb: &str) -> Result<Vec<Pocket>, String> {
             Ok(Pocket { number, properties, atoms: atom_serials(&text) })
         })
         .collect()
-}
-
-fn find_fpocket() -> Option<PathBuf> {
-    let name = if cfg!(windows) { "fpocket.exe" } else { "fpocket" };
-    let path = env::var_os("PATH").map(|p| env::split_paths(&p).collect::<Vec<_>>()).unwrap_or_default();
-    path.into_iter()
-        .chain(EXTRA_DIRS.iter().map(PathBuf::from))
-        .map(|dir| dir.join(name))
-        .find(|candidate| candidate.is_file())
 }
 
 fn failure_message(output: &Output) -> String {
@@ -133,27 +119,6 @@ fn atom_serials(pdb: &str) -> Vec<u32> {
         .filter(|line| line.starts_with("ATOM") || line.starts_with("HETATM"))
         .filter_map(|line| line.get(6..11)?.trim().parse().ok())
         .collect()
-}
-
-/// A new, empty folder in the system's temporary folder, deleted with its contents when dropped.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new() -> Result<Self, String> {
-        static COUNT: AtomicU32 = AtomicU32::new(0);
-        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-        let name = format!("molbourne-fpocket-{}-{nanos}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed));
-        let path = env::temp_dir().join(name);
-        // create_dir, not create_dir_all: fail rather than reuse a folder that already exists.
-        fs::create_dir(&path).map_err(|e| format!("Could not create a temporary folder for fpocket: {e}"))?;
-        Ok(Self(path))
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
 }
 
 #[cfg(test)]
@@ -220,9 +185,10 @@ mod tests {
     #[test]
     #[ignore]
     fn fpocket_runs_on_a_structure_without_pockets() {
+        let fpocket = programs::search(&programs::FPOCKET, None).expect("fpocket is not installed");
         let pdb = "ATOM      1  N   GLY A   1       0.000   0.000   0.000  1.00  0.00           N\n\
                    ATOM      2  CA  GLY A   1       1.458   0.000   0.000  1.00  0.00           C\n\
                    END\n";
-        assert_eq!(run(pdb), Ok(Vec::new()));
+        assert_eq!(run(&fpocket, pdb), Ok(Vec::new()));
     }
 }
