@@ -4,6 +4,12 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.0.6] - 2026-12-18
+
+### Changed
+
+- Updated Vite to 8.3.7.
+
 ## [0.0.5] - 2026-12-16
 
 ### Added
@@ -43,7 +49,8 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 - Updated `ws` to 8.23.1 and `cookie` to 0.18.3 to close two Dependabot alerts. Neither affected the app: `ws` isn't part of the app bundle, and Tauri doesn't build `cookie`'s encrypted-cookie code.
 
-[Unreleased]: https://github.com/ragunyrasta/molbourne/compare/v0.0.5...HEAD
+[Unreleased]: https://github.com/ragunyrasta/molbourne/compare/v0.0.6...HEAD
+[0.0.6]: https://github.com/ragunyrasta/molbourne/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/ragunyrasta/molbourne/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/ragunyrasta/molbourne/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/ragunyrasta/molbourne/compare/v0.0.2...v0.0.3
