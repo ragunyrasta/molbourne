@@ -4,6 +4,8 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.0.7] - 2026-12-18
+
 ### Added
 
 - The assistant can add hydrogens and charges with [pdb2pqr](https://github.com/Electrostatics/pdb2pqr), setting protonation states with PROPKA at a pH you choose, and show a structure's electrostatic surface computed with [APBS](https://github.com/Electrostatics/apbs). Ask, for example, "show the electrostatic surface" or "assign charges at pH 5". The result is added as a new structure, such as `1CBS-PQR`, colored by partial charge, or with a molecular surface colored by the potential from red (negative) to blue (positive). Both programs run on your computer.
@@ -60,7 +62,8 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 - Updated `ws` to 8.23.1 and `cookie` to 0.18.3 to close two Dependabot alerts. Neither affected the app: `ws` isn't part of the app bundle, and Tauri doesn't build `cookie`'s encrypted-cookie code.
 
-[Unreleased]: https://github.com/ragunyrasta/molbourne/compare/v0.0.6...HEAD
+[Unreleased]: https://github.com/ragunyrasta/molbourne/compare/v0.0.7...HEAD
+[0.0.7]: https://github.com/ragunyrasta/molbourne/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/ragunyrasta/molbourne/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/ragunyrasta/molbourne/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/ragunyrasta/molbourne/compare/v0.0.3...v0.0.4
