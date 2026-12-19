@@ -16,7 +16,7 @@ The full Mol* web viewer runs inside a native macOS window. On top of it, the ap
 - PNG export and printing
 - Multiple viewer windows
 - AlphaFold predictions by UniProt accession, colored by confidence
-- A PyMOL-style command bar, with an AI assistant (Gemini, Claude or OpenAI) that takes requests in plain English
+- A PyMOL-style command bar with bash-style history, and an AI assistant (Gemini, Claude or OpenAI) that takes requests in plain English
 - Binding-pocket detection with [fpocket](https://github.com/Discngine/fpocket), through the assistant
 - Electrostatic potential on the molecular surface: charges and protonation states from [pdb2pqr](https://github.com/Electrostatics/pdb2pqr) (PARSE by default), then the Poisson–Boltzmann solver [APBS](https://github.com/Electrostatics/apbs), with the surface colored red (negative) to blue (positive), and electric field lines around it. Ask the assistant, or type `electrostatics` and `fieldlines` in the command bar
 

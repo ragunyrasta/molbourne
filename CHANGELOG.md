@@ -4,6 +4,10 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+
+- The citation metadata (`CITATION.cff`), which Zenodo uses for each release's record, now describes electrostatics and field lines and lists electrostatics as a keyword.
+
 ## [0.0.8] - 2026-12-19
 
 ### Added

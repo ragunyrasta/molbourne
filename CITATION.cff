@@ -22,6 +22,9 @@ abstract: >-
   such as load, color and zoom, with PyMOL selection syntax. Anything else typed there goes
   to an AI assistant (Gemini, Claude or OpenAI, using the user's own API key) that carries out
   requests in plain English through the viewer, and can find binding pockets with fpocket.
+  With pdb2pqr and APBS installed, it computes a structure's electrostatic potential (charges
+  and protonation states from pdb2pqr, then a Poisson-Boltzmann solution from APBS), colors the
+  molecular surface by the potential, and draws the electric field lines around it.
 authors:
   - given-names: Ragu
     family-names: Bharadwaj
@@ -40,6 +43,7 @@ keywords:
   - AlphaFold
   - PyMOL
   - binding pockets
+  - electrostatics
   - bioinformatics
 references:
   - type: article
