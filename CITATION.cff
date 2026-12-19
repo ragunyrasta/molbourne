@@ -30,8 +30,8 @@ authors:
 doi: 10.5281/zenodo.25277056
 repository-code: "https://github.com/ragunyrasta/molbourne"
 license: MIT
-version: 0.0.7
-date-released: "2026-12-18"
+version: 0.0.8
+date-released: "2026-12-19"
 keywords:
   - molecular visualization
   - structural biology

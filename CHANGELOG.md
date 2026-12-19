@@ -4,6 +4,8 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.0.8] - 2026-12-19
+
 ### Added
 
 - Electric field lines (lines of force) of a computed electrostatic potential. Ask the assistant, for example "show the electric field lines", or type `fieldlines` in the command bar (`fieldlines off` removes them). The lines start just outside the surface where the field is strongest, end at the surface or the edge of APBS's grid, and are colored by the potential from blue (positive) to red (negative). They are saved with sessions.
@@ -67,7 +69,8 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 - Updated `ws` to 8.23.1 and `cookie` to 0.18.3 to close two Dependabot alerts. Neither affected the app: `ws` isn't part of the app bundle, and Tauri doesn't build `cookie`'s encrypted-cookie code.
 
-[Unreleased]: https://github.com/ragunyrasta/molbourne/compare/v0.0.7...HEAD
+[Unreleased]: https://github.com/ragunyrasta/molbourne/compare/v0.0.8...HEAD
+[0.0.8]: https://github.com/ragunyrasta/molbourne/compare/v0.0.7...v0.0.8
 [0.0.7]: https://github.com/ragunyrasta/molbourne/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/ragunyrasta/molbourne/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/ragunyrasta/molbourne/compare/v0.0.4...v0.0.5
