@@ -4,6 +4,8 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.0.9] - 2026-12-19
+
 ### Added
 
 - Field lines can be drawn in proportion to the field: `fieldlines proportional`, or ask for field lines whose density shows the field strength. As many lines start from each patch of surface as the field's flux through it, with no minimum spacing, so they crowd where the field is strong, as in textbook field-line drawings. Evenly spaced lines stay the default (`fieldlines` or `fieldlines even`).
@@ -77,7 +79,8 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 - Updated `ws` to 8.23.1 and `cookie` to 0.18.3 to close two Dependabot alerts. Neither affected the app: `ws` isn't part of the app bundle, and Tauri doesn't build `cookie`'s encrypted-cookie code.
 
-[Unreleased]: https://github.com/ragunyrasta/molbourne/compare/v0.0.8...HEAD
+[Unreleased]: https://github.com/ragunyrasta/molbourne/compare/v0.0.9...HEAD
+[0.0.9]: https://github.com/ragunyrasta/molbourne/compare/v0.0.8...v0.0.9
 [0.0.8]: https://github.com/ragunyrasta/molbourne/compare/v0.0.7...v0.0.8
 [0.0.7]: https://github.com/ragunyrasta/molbourne/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/ragunyrasta/molbourne/compare/v0.0.5...v0.0.6
