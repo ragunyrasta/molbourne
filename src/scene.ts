@@ -4,6 +4,9 @@ import { StructureSelectionQuery } from 'molstar/lib/mol-plugin-state/helpers/st
 import { clearStructureOverpaint, setStructureOverpaint } from 'molstar/lib/mol-plugin-state/helpers/structure-overpaint';
 import { clearStructureTransparency, setStructureTransparency } from 'molstar/lib/mol-plugin-state/helpers/structure-transparency';
 import { DxProvider } from 'molstar/lib/mol-plugin-state/formats/volume';
+import { PluginStateObject as SO } from 'molstar/lib/mol-plugin-state/objects';
+import { StateTransforms } from 'molstar/lib/mol-plugin-state/transforms';
+import { StateSelection } from 'molstar/lib/mol-state';
 import type { StructureRef } from 'molstar/lib/mol-plugin-state/manager/structure/hierarchy-state';
 import { StructureElement, StructureProperties, Unit } from 'molstar/lib/mol-model/structure';
 import type { ColorTheme } from 'molstar/lib/mol-theme/color';
@@ -11,6 +14,7 @@ import { ExternalVolumeColorThemeParams } from 'molstar/lib/mol-theme/color/exte
 import { ParamDefinition as PD } from 'molstar/lib/mol-util/param-definition';
 import { Color } from 'molstar/lib/mol-util/color';
 import { ColorNames } from 'molstar/lib/mol-util/color/names';
+import { FieldLines3D, FieldLinesParams } from './field-lines';
 import { expandSecondaryStructure, withoutSecondaryStructure } from './secondary-structure';
 
 export const REPRESENTATIONS = [
@@ -44,6 +48,19 @@ const DATA_SCHEMES: Partial<Record<ColorScheme, string>> = {
  * neutral, blue positive, sampled 1.4 Å (a water radius) outside the surface, as ChimeraX does.
  */
 const POTENTIAL_OFFSET = 1.4;
+
+/** A structure with an electrostatic potential surface, the potential map's ref, and the surface's color range in kT/e. */
+interface Potential {
+  ref: StructureRef;
+  volume: string;
+  range: number;
+}
+
+/** What the external-volume color theme's parameters hold, as far as potentialOf reads them. */
+interface ExternalVolumeTheme {
+  name: string;
+  params?: { volume?: { ref?: string }; coloring?: { params?: { domain?: { name: string; params?: number[] } } } };
+}
 
 export const PDB_ID = /^[0-9][a-z0-9]{3}$/i;
 
@@ -178,6 +195,89 @@ export class SceneActions {
         normalOffset: POTENTIAL_OFFSET,
       },
     });
+  }
+
+  /**
+   * Draws the electric field lines of a structure's electrostatic potential (see field-lines.ts),
+   * under its potential map in the state tree, in place of any drawn before. The structure is the
+   * one with a potential surface; naming the original (1CBS) finds the newest one made from it.
+   */
+  async showFieldLines(structure?: string, options: { maxLines?: number; separation?: number } = {}) {
+    const potential = this.potentialOf(structure);
+    const defaults = PD.getDefaultValues(FieldLinesParams);
+    const maxLines = Math.round(options.maxLines ?? defaults.maxLines);
+    const separation = options.separation ?? defaults.separation;
+    if (!(maxLines >= 10 && maxLines <= 2000)) throw new Error('max_lines must be from 10 to 2000.');
+    if (!(separation >= 1 && separation <= 10)) throw new Error('separation must be from 1 to 10 Å.');
+    await this.deleteFieldLines(potential.volume);
+    const update = this.plugin.build();
+    const lines = update.to(potential.volume).apply(FieldLines3D, {
+      ...defaults,
+      // Mol* fills in getValue from the ref when it applies the transform.
+      structure: { ...defaults.structure, ref: potential.ref.cell.transform.ref },
+      maxLines,
+      separation,
+      range: potential.range,
+    });
+    lines.apply(StateTransforms.Representation.ShapeRepresentation3D);
+    await update.commit();
+    const cell = this.plugin.state.data.cells.get(lines.ref);
+    if (cell?.status === 'error') throw new Error(`Could not draw field lines: ${cell.errorText}`);
+    const count = (cell?.obj as SO.Shape.Provider | undefined)?.data.data.lines.length ?? 0;
+    return { structure: entryId(potential.ref), lines: count };
+  }
+
+  /** Removes the field lines of a structure's electrostatic potential; returns the structure's name. */
+  async removeFieldLines(structure?: string) {
+    const potential = this.potentialOf(structure);
+    const removed = await this.deleteFieldLines(potential.volume);
+    return { structure: entryId(potential.ref), removed };
+  }
+
+  /** Deletes the field lines under a potential map; returns whether there were any. */
+  private async deleteFieldLines(volume: string) {
+    const cells = this.plugin.state.data.select(StateSelection.Generators.byRef(volume).subtree().withTransformer(FieldLines3D));
+    if (cells.length === 0) return false;
+    const update = this.plugin.build();
+    for (const cell of cells) update.delete(cell.transform.ref);
+    await update.commit();
+    return true;
+  }
+
+  /** The structures with a surface colored by a potential map that is still loaded. */
+  private potentials(): Potential[] {
+    const found: Potential[] = [];
+    for (const ref of this.structures) {
+      if (!ref.cell.obj) continue;
+      const themes = ref.components.flatMap(c => c.representations)
+        .map(r => r.cell.transform.params?.colorTheme as ExternalVolumeTheme | undefined);
+      const theme = themes.find(t => t?.name === 'external-volume' && t.params?.volume?.ref
+        && this.plugin.state.data.cells.get(t.params.volume.ref)?.obj);
+      const volume = theme?.params?.volume?.ref;
+      if (!volume) continue;
+      const domain = theme.params?.coloring?.params?.domain;
+      const range = domain?.name === 'custom' && domain.params ? Math.max(...domain.params.map(Math.abs)) : 5;
+      found.push({ ref, volume, range });
+    }
+    return found;
+  }
+
+  private potentialOf(name?: string): Potential {
+    const found = this.potentials();
+    if (found.length === 0) {
+      throw new Error('No structure has an electrostatic potential yet. Compute one first, with compute_electrostatics or the electrostatics command.');
+    }
+    const names = found.map(f => entryId(f.ref)).join(', ');
+    if (!name?.trim()) {
+      if (found.length > 1) throw new Error(`More than one structure has an electrostatic potential (${names}); name one.`);
+      return found[0];
+    }
+    const key = name.trim().toLowerCase();
+    const madeFrom = new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-pqr(-\\d+)?$`);
+    const match = found.find(f => entryId(f.ref).toLowerCase() === key)
+      ?? found.filter(f => madeFrom.test(entryId(f.ref).toLowerCase())).pop();
+    if (!match) throw new Error(`${name} has no electrostatic potential. Structures with one: ${names}.`);
+    return match;
   }
 
   async clear() {
@@ -323,6 +423,7 @@ export class SceneActions {
   /** Plain-text summary of loaded structures, used to ground Gemini's selections. */
   describe(): string {
     if (this.structures.length === 0) return 'No structures loaded.';
+    const potentials = this.potentials();
     return this.structures.map(s => {
       const structure = s.cell.obj?.data;
       if (!structure) return '';
@@ -347,8 +448,16 @@ export class SceneActions {
       });
       // The cell label is generic (e.g. "Assembly 1"), so lead with the entry ID to tell structures apart.
       const name = `${entryId(s)} (${s.cell.obj?.label ?? 'model'})`;
+      const potential = potentials.find(p => p.ref === s);
+      let electrostatics = '';
+      if (potential) {
+        const lines = this.plugin.state.data.select(StateSelection.Generators.byRef(potential.volume).subtree().withTransformer(FieldLines3D))
+          .reduce((sum, cell) => sum + ((cell.obj as SO.Shape.Provider | undefined)?.data.data.lines.length ?? 0), 0);
+        electrostatics = `; electrostatic potential surface, red at -${potential.range} to blue at +${potential.range} kT/e; `
+          + (lines > 0 ? `${lines} field lines shown` : 'no field lines shown');
+      }
       return `- ${name}: ${structure.elementCount} atoms; chains ${[...chains].sort().join(', ')}; `
-        + `ligands/ions ${ligandText}; shown: ${shown.join('; ') || 'nothing'}`;
+        + `ligands/ions ${ligandText}; shown: ${shown.join('; ') || 'nothing'}${electrostatics}`;
     }).join('\n');
   }
 

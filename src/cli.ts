@@ -11,6 +11,7 @@ const LOAD_TOAST_KEY = 'load';
 const COLOR_TOAST_KEY = 'color';
 const ZOOM_TOAST_KEY = 'zoom';
 const ELECTROSTATICS_TOAST_KEY = 'electrostatics';
+const FIELD_LINES_TOAST_KEY = 'field-lines';
 
 /** Entry IDs of the structures pdb2pqr adds, such as 1CBS-PQR and 1CBS-PQR-2. */
 const PQR_NAME = /-PQR(-\d+)?$/i;
@@ -87,6 +88,15 @@ export class MolecularCLI {
         const selection = (named ? args.slice(1) : args).join(' ');
         if (selection && !isValidSelection(selection)) break;
         return this.electrostatics(named, selection);
+      }
+
+      case 'fieldlines': {
+        // Syntax: fieldlines [off] [<structure>]; anything else, e.g. "fieldlines with fewer lines", goes to the assistant.
+        const off = args[0]?.toLowerCase() === 'off';
+        const words = off ? args.slice(1) : args;
+        const named = this.scene.structureNames().find(name => name.toLowerCase() === words[0]?.toLowerCase());
+        if (words.length > 1 || (words.length === 1 && !named)) break;
+        return this.fieldLines(off, named);
       }
 
       case 'color': {
@@ -178,6 +188,22 @@ export class MolecularCLI {
       this.toast(`${title} error`, message, 15_000, ELECTROSTATICS_TOAST_KEY);
     } finally {
       this.electrostaticsBusy = false;
+    }
+  }
+
+  /** Draws (or with off, removes) the field lines of a computed electrostatic potential. */
+  private async fieldLines(off: boolean, structure: string | undefined) {
+    const title = 'Field lines';
+    try {
+      if (off) {
+        const result = await this.scene.removeFieldLines(structure);
+        this.toast(title, result.removed ? `Removed the field lines of ${result.structure}.` : `${result.structure} has no field lines shown.`, 8_000, FIELD_LINES_TOAST_KEY);
+        return;
+      }
+      const result = await this.scene.showFieldLines(structure);
+      this.toast(title, `Drew ${result.lines} field lines for ${result.structure}, from blue (positive) toward red (negative).`, 8_000, FIELD_LINES_TOAST_KEY);
+    } catch (e) {
+      this.toast(`${title} error`, e instanceof Error ? e.message : String(e), 15_000, FIELD_LINES_TOAST_KEY);
     }
   }
 

@@ -24,6 +24,7 @@ AlphaFold models load colored by pLDDT confidence; color_by plddt-confidence res
 find_pockets finds binding pockets with fpocket. To highlight a pocket, pass the selection it returns for that pocket to show, color or focus.
 assign_charges (pdb2pqr) and compute_electrostatics (pdb2pqr, then APBS) leave the original structure as it is and add a new one named like 1CBS-PQR, with hydrogens and charges; later tool calls about the result should name that structure. Hide the original if the user wants to see only the new one. Mention any pdb2pqr warnings that matter, such as ligands it left out.
 When the user asks to see the electrostatic potential, an electrostatic surface, or a surface colored by charge, call compute_electrostatics right away with its defaults (PARSE charges, pH 7) unless the user names others; don't ask first, and don't use assign_charges with color_by instead. Run it on the original structure, not on a -PQR one, and pass a selection only when the user asks for part of the structure, such as one chain.
+For electric field lines (lines of force), call show_field_lines. It needs a computed potential: if the scene summary shows no electrostatic potential surface, call compute_electrostatics first, then show_field_lines.
 
 After acting, reply with one short sentence describing what you did. If the user asks a question, answer it briefly.`;
 
@@ -35,6 +36,12 @@ const CHARGE_PARAMETERS = {
   selection: { type: 'string', description: 'Optional PyMOL selection of the atoms to prepare, e.g. "chain A". Omit to use the whole structure.' },
   ph: { type: 'number', description: 'pH for the protonation states. Default 7.' },
   force_field: { type: 'string', enum: [...FORCE_FIELDS], description: 'Force field for charges and radii. Default PARSE.' },
+};
+
+/** Names the structure whose potential show_field_lines and remove_field_lines use. */
+const POTENTIAL_STRUCTURE = {
+  type: 'string',
+  description: 'The structure with the electrostatic potential, e.g. 1CBS-PQR, or the original it was made from, e.g. 1CBS. Needed only when more than one has a potential.',
 };
 
 export const TOOLS: ToolDefinition[] = [
@@ -180,6 +187,25 @@ export const TOOLS: ToolDefinition[] = [
     },
   },
   {
+    name: 'show_field_lines',
+    description: 'Draw the electric field lines (lines of force) of a potential computed with compute_electrostatics. Lines start just outside the surface where the field is strongest, '
+      + 'run from positive (blue) toward negative (red) regions, and end at the surface or the edge of the potential map; each segment is colored by the potential on the surface\'s scale, '
+      + 'gray where it is near zero. Replaces field lines drawn before for that structure. Returns how many lines were drawn.',
+    parameters: {
+      type: 'object',
+      properties: {
+        structure: POTENTIAL_STRUCTURE,
+        max_lines: { type: 'number', description: 'The most lines to draw, 10 to 2000. Default 300.' },
+        separation: { type: 'number', description: 'The least distance between lines in Å, 1 to 10. Default 2; larger spreads fewer lines more evenly.' },
+      },
+    },
+  },
+  {
+    name: 'remove_field_lines',
+    description: 'Remove the field lines show_field_lines drew.',
+    parameters: { type: 'object', properties: { structure: POTENTIAL_STRUCTURE } },
+  },
+  {
     name: 'focus',
     description: 'Zoom the camera to the selected atoms. Omit the selection to reset the view to everything.',
     parameters: { type: 'object', properties: { selection: SELECTION } },
@@ -226,6 +252,12 @@ export async function runTool(scene: SceneActions, call: ToolCall): Promise<Reco
         return await assignCharges(scene, chargeOptions(call.args));
       case 'compute_electrostatics':
         return await computeElectrostatics(scene, { ...chargeOptions(call.args), range: optionalNumber(call.args.range) });
+      case 'show_field_lines':
+        return await scene.showFieldLines(args.structure, { maxLines: optionalNumber(call.args.max_lines), separation: optionalNumber(call.args.separation) });
+      case 'remove_field_lines': {
+        const result = await scene.removeFieldLines(args.structure);
+        return result.removed ? result : { error: `${result.structure} has no field lines shown.` };
+      }
       case 'focus': {
         const n = await scene.focus(args.selection);
         return n === undefined ? { ok: true } : matched(n);

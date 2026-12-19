@@ -4,6 +4,11 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- Electric field lines (lines of force) of a computed electrostatic potential. Ask the assistant, for example "show the electric field lines", or type `fieldlines` in the command bar (`fieldlines off` removes them). The lines start just outside the surface where the field is strongest, end at the surface or the edge of APBS's grid, and are colored by the potential from blue (positive) to red (negative). They are saved with sessions.
+- Command history in the command bar, as in bash: Up and Down (and on macOS, Control-P and Control-N) step through earlier commands and requests. The last 500 are kept between launches and shared by all windows.
+
 ## [0.0.7] - 2026-12-18
 
 ### Added

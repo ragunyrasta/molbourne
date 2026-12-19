@@ -4,6 +4,7 @@ import { createPluginUI } from 'molstar/lib/mol-plugin-ui';
 import { renderReact18 } from 'molstar/lib/mol-plugin-ui/react18';
 import { DefaultPluginUISpec } from 'molstar/lib/mol-plugin-ui/spec';
 import { MolecularCLI } from './cli';
+import { CommandHistory } from './history';
 import { AppMenu } from './menu';
 
 
@@ -37,15 +38,18 @@ async function initMolstar() {
   });
   new AppMenu(plugin).listen().catch(console.error);
   const cli = new MolecularCLI(plugin);
-const inputEl = document.getElementById('cli-input') as HTMLInputElement;
-
-inputEl?.addEventListener('keydown', async (e) => {
-  if (e.key === 'Enter') {
-    const cmd = inputEl.value;
-    inputEl.value = '';
-    await cli.execute(cmd);
-  }
-});
+  const inputEl = document.getElementById('cli-input') as HTMLInputElement | null;
+  if (!inputEl) return;
+  const history = new CommandHistory();
+  history.attach(inputEl);
+  inputEl.addEventListener('keydown', async (e) => {
+    if (e.key === 'Enter' && !e.isComposing) {
+      const cmd = inputEl.value;
+      inputEl.value = '';
+      history.add(cmd);
+      await cli.execute(cmd);
+    }
+  });
 }
 
 window.addEventListener('DOMContentLoaded', () => {

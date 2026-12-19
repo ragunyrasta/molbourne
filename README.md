@@ -18,7 +18,7 @@ The full Mol* web viewer runs inside a native macOS window. On top of it, the ap
 - AlphaFold predictions by UniProt accession, colored by confidence
 - A PyMOL-style command bar, with an AI assistant (Gemini, Claude or OpenAI) that takes requests in plain English
 - Binding-pocket detection with [fpocket](https://github.com/Discngine/fpocket), through the assistant
-- Electrostatic potential on the molecular surface: charges and protonation states from [pdb2pqr](https://github.com/Electrostatics/pdb2pqr) (PARSE by default), then the Poisson–Boltzmann solver [APBS](https://github.com/Electrostatics/apbs), with the surface colored red (negative) to blue (positive). Ask the assistant, or type `electrostatics` in the command bar
+- Electrostatic potential on the molecular surface: charges and protonation states from [pdb2pqr](https://github.com/Electrostatics/pdb2pqr) (PARSE by default), then the Poisson–Boltzmann solver [APBS](https://github.com/Electrostatics/apbs), with the surface colored red (negative) to blue (positive), and electric field lines around it. Ask the assistant, or type `electrostatics` and `fieldlines` in the command bar
 
 The app is developed on macOS. GitHub Actions also builds Windows and Linux installers (see [Automatic builds](#automatic-builds)); on those systems the menus and messages follow local conventions, but they haven't been tried yet.
 
@@ -121,6 +121,7 @@ The `PyMOL>` bar at the bottom of the window accepts these commands:
 | `zoom [<selection>]` | `zoom resn HEM` | Zooms to the selection; with no selection, shows everything |
 | `reset` | `reset` | Resets the camera |
 | `electrostatics [<structure>] [<selection>]` | `electrostatics chain A` | Charges the structure with pdb2pqr (PARSE charges, pH 7), runs APBS, and adds the result with a molecular surface colored by the potential (see [Charges and electrostatics](#charges-and-electrostatics)) |
+| `fieldlines [off] [<structure>]` | `fieldlines` | Draws the electric field lines of a computed potential, or with `off` removes them (see [Field lines](#field-lines)) |
 
 Selections use PyMOL syntax as implemented by Mol*. For example:
 
@@ -133,6 +134,8 @@ Helices and sheets are the ones the cartoon shows. Loops are the protein residue
 A few PyMOL forms are not supported: `protein` (use `polymer.protein`), `bychain`, and slash syntax like `/1abc//A`.
 
 Anything that isn't one of the commands above, or isn't well-formed, goes to the AI assistant instead.
+
+The command bar keeps a history, as bash does. Press Up and Down to step through earlier commands and requests (on macOS, Control-P and Control-N work too). Whatever you were typing comes back when you step past the newest one. A line isn't saved if it's empty, if it repeats the one before it, or if it starts with a space. The last 500 lines are kept between launches and shared by all windows.
 
 ### AlphaFold models
 
@@ -256,6 +259,7 @@ The assistant can prepare a structure with [pdb2pqr](https://github.com/Electros
 - `assign charges at pH 5 with the AMBER force field`
 - `show the electrostatic surface of chain A`
 - `make the electrostatic surface colors range from -2 to 2`
+- `show the electric field lines`
 
 **Charges (pdb2pqr).** pdb2pqr adds hydrogens and missing heavy atoms, sets protonation states with PROPKA at the pH you give (7 by default), and gives each atom a charge and radius from a force field: PARSE by default, or AMBER, CHARMM, PEOEPB, SWANSON or TYL06. The result is added to the scene as a new structure, such as `1CBS-PQR`, colored by partial charge: red negative, white neutral, blue positive, from −1 to +1 e. The original structure stays as it was. The assistant reports the result's net charge and any warnings from pdb2pqr.
 
@@ -266,6 +270,12 @@ pdb2pqr removes water, and leaves out ligands it has no parameters for, which is
 APBS can take a minute and a lot of memory on large structures: a 137-residue protein needs about 0.8 GB. The input to either program can have at most 99,999 atoms; for larger structures, ask for one chain or a few. A structure too large for one APBS grid is refused with a message asking for a smaller selection.
 
 PQR files you open with **File › Open…** carry charges too. To color them by charge, ask the assistant to color by partial charge.
+
+#### Field lines
+
+Once a potential is computed, ask for the electric field lines (lines of force), or type `fieldlines` in the command bar. Molbourne traces the field, the negative gradient of APBS's potential, from points just outside the surface, strongest field first, keeping lines at least 2 Å apart, and draws up to 300 lines. Each line ends at the surface, at the edge of APBS's grid (about 10 Å out), or where the field fades; lines shorter than 8 Å, mostly short hops between neighboring charged side chains, are left out. The lines run from positive (blue) toward negative (red) regions, and each segment is colored by the potential on the surface's scale, turning gray where it nears zero, so the colors show the direction too. A protein with a net charge sends lines off toward the edge of the grid.
+
+You can ask for more or fewer lines, or for a wider spacing, for example `show 100 field lines spaced 4 Å apart`. `fieldlines off`, or asking the assistant, removes them. The lines are added under the potential map in the Mol* state tree, where you can change their width, and they are saved with sessions.
 
 ### AI assistant
 
@@ -284,6 +294,7 @@ Type a request in plain English, for example:
 - `load 1cbs and show the electrostatic potential on its surface`
 - `show the electrostatic potential of chain A at pH 5 with the AMBER force field`
 - `make the electrostatic surface colors range from -2 to 2`
+- `load 1cbs and show the electrostatic field lines around it`
 
 The assistant can:
 
@@ -296,7 +307,7 @@ The assistant can:
 - Turn color smoothing off on the surfaces shown, so transparent or painted patches get sharp edges instead of blending into the rest
 - Zoom the camera
 - Find binding pockets with fpocket, if it is installed (see [Binding pockets](#binding-pockets))
-- Add hydrogens and charges with pdb2pqr, and compute the electrostatic potential with APBS and show it on the molecular surface, if they are installed (see [Charges and electrostatics](#charges-and-electrostatics))
+- Add hydrogens and charges with pdb2pqr, and compute the electrostatic potential with APBS and show it on the molecular surface, with its electric field lines, if they are installed (see [Charges and electrostatics](#charges-and-electrostatics))
 
 Its reply appears in a notification and in the Mol* log. The notification stays up longer for longer replies, up to a minute. It remembers earlier requests until you change its settings.
 
@@ -336,7 +347,7 @@ Its settings folder is `com.ragubharadwaj.molstar-desktop`, inside:
 - Windows: `%APPDATA%\`
 - Linux: `~/.config/`
 
-That folder holds `settings.json` (assistant provider and model choices, and the paths of the external programs) and `recent-files.json` (the Open Recent list). API keys are in the credential store under `com.ragubharadwaj.molstar-desktop`, one entry per provider, such as `claude-api-key`.
+That folder holds `settings.json` (assistant provider and model choices, and the paths of the external programs) and `recent-files.json` (the Open Recent list). API keys are in the credential store under `com.ragubharadwaj.molstar-desktop`, one entry per provider, such as `claude-api-key`. The command bar's history is kept in the app's web storage, not in the settings folder.
 
 ## How it works
 
@@ -345,11 +356,13 @@ src/                      Frontend: TypeScript + Vite, running the Mol* plugin U
   main.ts                 Creates the viewer and wires up the command bar and menu
   menu.ts                 Handles File-menu actions and Settings (open, save, export, print)
   cli.ts                  Command bar: runs typed commands, sends everything else to the assistant
+  history.ts              Command bar history (Up and Down, as in bash)
   scene.ts                Viewer actions (load from PDB or AlphaFold DB, show, hide, color, zoom) addressed by PyMOL selections
   uniprot.ts              UniProt search, used by the assistant to find accessions
   pdb.ts                  Writes loaded atoms as PDB text, the input of fpocket and pdb2pqr
   fpocket.ts              Pocket search: runs fpocket and maps its pockets to residues
   electrostatics.ts       Charges and electrostatics: runs pdb2pqr and APBS and shows their results
+  field-lines.ts          Traces and draws the electric field lines of an APBS potential map
   platform.ts             Platform-specific wording (shortcuts, where keys are stored)
   settings.ts             Settings dialog
   assistant/              AI assistant: tool definitions, the tool-call loop, one adapter per provider
