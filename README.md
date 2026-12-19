@@ -121,7 +121,7 @@ The `PyMOL>` bar at the bottom of the window accepts these commands:
 | `zoom [<selection>]` | `zoom resn HEM` | Zooms to the selection; with no selection, shows everything |
 | `reset` | `reset` | Resets the camera |
 | `electrostatics [<structure>] [<selection>]` | `electrostatics chain A` | Charges the structure with pdb2pqr (PARSE charges, pH 7), runs APBS, and adds the result with a molecular surface colored by the potential (see [Charges and electrostatics](#charges-and-electrostatics)) |
-| `fieldlines [off] [<structure>]` | `fieldlines` | Draws the electric field lines of a computed potential, or with `off` removes them (see [Field lines](#field-lines)) |
+| `fieldlines [off \| even \| proportional] [<structure>]` | `fieldlines proportional` | Draws the electric field lines of a computed potential, evenly spaced or crowding where the field is strong, or with `off` removes them (see [Field lines](#field-lines)) |
 
 Selections use PyMOL syntax as implemented by Mol*. For example:
 
@@ -260,6 +260,7 @@ The assistant can prepare a structure with [pdb2pqr](https://github.com/Electros
 - `show the electrostatic surface of chain A`
 - `make the electrostatic surface colors range from -2 to 2`
 - `show the electric field lines`
+- `show field lines whose density shows the field strength`
 
 **Charges (pdb2pqr).** pdb2pqr adds hydrogens and missing heavy atoms, sets protonation states with PROPKA at the pH you give (7 by default), and gives each atom a charge and radius from a force field: PARSE by default, or AMBER, CHARMM, PEOEPB, SWANSON or TYL06. The result is added to the scene as a new structure, such as `1CBS-PQR`, colored by partial charge: red negative, white neutral, blue positive, from −1 to +1 e. The original structure stays as it was. The assistant reports the result's net charge and any warnings from pdb2pqr.
 
@@ -274,6 +275,8 @@ PQR files you open with **File › Open…** carry charges too. To color them by
 #### Field lines
 
 Once a potential is computed, ask for the electric field lines (lines of force), or type `fieldlines` in the command bar. Molbourne traces the field, the negative gradient of APBS's potential, from points just outside the surface, strongest field first, keeping lines at least 2 Å apart, and draws up to 300 lines. Each line ends at the surface, at the edge of APBS's grid (about 10 Å out), or where the field fades; lines shorter than 8 Å, mostly short hops between neighboring charged side chains, are left out. The lines run from positive (blue) toward negative (red) regions, and each segment is colored by the potential on the surface's scale, turning gray where it nears zero, so the colors show the direction too. A protein with a net charge sends lines off toward the edge of the grid.
+
+Those evenly spaced lines show the field's shape well, but how crowded they are doesn't show how strong the field is. For that, type `fieldlines proportional`, or ask for field lines whose density shows the field strength. Molbourne then starts as many lines from each patch of surface as the field's flux through it, with no minimum spacing, so lines crowd where the field is strong and thin out where it is weak, as in textbook field-line drawings. A line that leaves the surface and lands on it again is counted once, where it starts, and the number of lines is about 300 rather than exactly. `fieldlines even` (or plain `fieldlines`) goes back to evenly spaced lines.
 
 You can ask for more or fewer lines, or for a wider spacing, for example `show 100 field lines spaced 4 Å apart`. `fieldlines off`, or asking the assistant, removes them. The lines are added under the potential map in the Mol* state tree, where you can change their width, and they are saved with sessions.
 

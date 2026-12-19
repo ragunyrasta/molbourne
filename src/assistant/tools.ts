@@ -1,4 +1,5 @@
 import { assignCharges, computeElectrostatics, FORCE_FIELDS } from '../electrostatics';
+import { FIELD_LINE_MODES } from '../field-lines';
 import { findPockets } from '../fpocket';
 import { COLOR_SCHEMES, REPRESENTATIONS, SceneActions } from '../scene';
 import { searchUniProt } from '../uniprot';
@@ -188,15 +189,22 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     name: 'show_field_lines',
-    description: 'Draw the electric field lines (lines of force) of a potential computed with compute_electrostatics. Lines start just outside the surface where the field is strongest, '
+    description: 'Draw the electric field lines (lines of force) of a potential computed with compute_electrostatics. Lines start just outside the surface (see mode for where), '
       + 'run from positive (blue) toward negative (red) regions, and end at the surface or the edge of the potential map; each segment is colored by the potential on the surface\'s scale, '
       + 'gray where it is near zero. Replaces field lines drawn before for that structure. Returns how many lines were drawn.',
     parameters: {
       type: 'object',
       properties: {
         structure: POTENTIAL_STRUCTURE,
-        max_lines: { type: 'number', description: 'The most lines to draw, 10 to 2000. Default 300.' },
-        separation: { type: 'number', description: 'The least distance between lines in Å, 1 to 10. Default 2; larger spreads fewer lines more evenly.' },
+        mode: {
+          type: 'string',
+          enum: [...FIELD_LINE_MODES],
+          description: 'even (default): lines kept at least separation apart, strongest field first, so they spread evenly and their crowding does not show field strength. '
+            + 'proportional: as many lines through each patch of surface as the field\'s flux through it, with no minimum distance, so lines crowd where the field is strong '
+            + '(as in textbook field-line drawings); use it when the user asks for line density to show field strength.',
+        },
+        max_lines: { type: 'number', description: 'The most lines to draw (even), or about how many (proportional), 10 to 2000. Default 300.' },
+        separation: { type: 'number', description: 'Even mode only: the least distance between lines in Å, 1 to 10. Default 2; larger spreads fewer lines more evenly.' },
       },
     },
   },
@@ -253,7 +261,7 @@ export async function runTool(scene: SceneActions, call: ToolCall): Promise<Reco
       case 'compute_electrostatics':
         return await computeElectrostatics(scene, { ...chargeOptions(call.args), range: optionalNumber(call.args.range) });
       case 'show_field_lines':
-        return await scene.showFieldLines(args.structure, { maxLines: optionalNumber(call.args.max_lines), separation: optionalNumber(call.args.separation) });
+        return await scene.showFieldLines(args.structure, { maxLines: optionalNumber(call.args.max_lines), separation: optionalNumber(call.args.separation), mode: args.mode });
       case 'remove_field_lines': {
         const result = await scene.removeFieldLines(args.structure);
         return result.removed ? result : { error: `${result.structure} has no field lines shown.` };

@@ -14,7 +14,7 @@ import { ExternalVolumeColorThemeParams } from 'molstar/lib/mol-theme/color/exte
 import { ParamDefinition as PD } from 'molstar/lib/mol-util/param-definition';
 import { Color } from 'molstar/lib/mol-util/color';
 import { ColorNames } from 'molstar/lib/mol-util/color/names';
-import { FieldLines3D, FieldLinesParams } from './field-lines';
+import { FIELD_LINE_MODES, FieldLineMode, FieldLines3D, FieldLinesParams } from './field-lines';
 import { expandSecondaryStructure, withoutSecondaryStructure } from './secondary-structure';
 
 export const REPRESENTATIONS = [
@@ -202,19 +202,22 @@ export class SceneActions {
    * under its potential map in the state tree, in place of any drawn before. The structure is the
    * one with a potential surface; naming the original (1CBS) finds the newest one made from it.
    */
-  async showFieldLines(structure?: string, options: { maxLines?: number; separation?: number } = {}) {
+  async showFieldLines(structure?: string, options: { maxLines?: number; separation?: number; mode?: string } = {}) {
     const potential = this.potentialOf(structure);
     const defaults = PD.getDefaultValues(FieldLinesParams);
     const maxLines = Math.round(options.maxLines ?? defaults.maxLines);
     const separation = options.separation ?? defaults.separation;
+    const mode = (options.mode ?? defaults.mode) as FieldLineMode;
     if (!(maxLines >= 10 && maxLines <= 2000)) throw new Error('max_lines must be from 10 to 2000.');
     if (!(separation >= 1 && separation <= 10)) throw new Error('separation must be from 1 to 10 Å.');
+    if (!FIELD_LINE_MODES.includes(mode)) throw new Error(`mode must be ${FIELD_LINE_MODES.join(' or ')}.`);
     await this.deleteFieldLines(potential.volume);
     const update = this.plugin.build();
     const lines = update.to(potential.volume).apply(FieldLines3D, {
       ...defaults,
       // Mol* fills in getValue from the ref when it applies the transform.
       structure: { ...defaults.structure, ref: potential.ref.cell.transform.ref },
+      mode,
       maxLines,
       separation,
       range: potential.range,
@@ -224,7 +227,7 @@ export class SceneActions {
     const cell = this.plugin.state.data.cells.get(lines.ref);
     if (cell?.status === 'error') throw new Error(`Could not draw field lines: ${cell.errorText}`);
     const count = (cell?.obj as SO.Shape.Provider | undefined)?.data.data.lines.length ?? 0;
-    return { structure: entryId(potential.ref), lines: count };
+    return { structure: entryId(potential.ref), lines: count, mode };
   }
 
   /** Removes the field lines of a structure's electrostatic potential; returns the structure's name. */
@@ -451,10 +454,11 @@ export class SceneActions {
       const potential = potentials.find(p => p.ref === s);
       let electrostatics = '';
       if (potential) {
-        const lines = this.plugin.state.data.select(StateSelection.Generators.byRef(potential.volume).subtree().withTransformer(FieldLines3D))
-          .reduce((sum, cell) => sum + ((cell.obj as SO.Shape.Provider | undefined)?.data.data.lines.length ?? 0), 0);
+        const cells = this.plugin.state.data.select(StateSelection.Generators.byRef(potential.volume).subtree().withTransformer(FieldLines3D));
+        const lines = cells.reduce((sum, cell) => sum + ((cell.obj as SO.Shape.Provider | undefined)?.data.data.lines.length ?? 0), 0);
+        const proportional = cells.some(cell => cell.transform.params?.mode === 'proportional');
         electrostatics = `; electrostatic potential surface, red at -${potential.range} to blue at +${potential.range} kT/e; `
-          + (lines > 0 ? `${lines} field lines shown` : 'no field lines shown');
+          + (lines > 0 ? `${lines} field lines shown (${proportional ? 'proportional to the field' : 'evenly spaced'})` : 'no field lines shown');
       }
       return `- ${name}: ${structure.elementCount} atoms; chains ${[...chains].sort().join(', ')}; `
         + `ligands/ions ${ligandText}; shown: ${shown.join('; ') || 'nothing'}${electrostatics}`;

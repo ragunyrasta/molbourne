@@ -4,6 +4,10 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- Field lines can be drawn in proportion to the field: `fieldlines proportional`, or ask for field lines whose density shows the field strength. As many lines start from each patch of surface as the field's flux through it, with no minimum spacing, so they crowd where the field is strong, as in textbook field-line drawings. Evenly spaced lines stay the default (`fieldlines` or `fieldlines even`).
+
 ### Changed
 
 - The citation metadata (`CITATION.cff`), which Zenodo uses for each release's record, now describes electrostatics and field lines and lists electrostatics as a keyword.

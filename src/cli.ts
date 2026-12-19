@@ -3,6 +3,7 @@ import { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { ColorNames } from 'molstar/lib/mol-util/color/names';
 import { Assistant } from './assistant';
 import { computeElectrostatics } from './electrostatics';
+import { FIELD_LINE_MODES } from './field-lines';
 import { ALPHAFOLD_ID, isValidSelection, PDB_ID, SceneActions } from './scene';
 import { showToast } from './toast';
 
@@ -91,12 +92,13 @@ export class MolecularCLI {
       }
 
       case 'fieldlines': {
-        // Syntax: fieldlines [off] [<structure>]; anything else, e.g. "fieldlines with fewer lines", goes to the assistant.
-        const off = args[0]?.toLowerCase() === 'off';
-        const words = off ? args.slice(1) : args;
+        // Syntax: fieldlines [off | even | proportional] [<structure>]; anything else, e.g. "fieldlines with fewer lines", goes to the assistant.
+        const first = args[0]?.toLowerCase();
+        const option = first === 'off' || FIELD_LINE_MODES.some(m => m === first) ? first : undefined;
+        const words = option ? args.slice(1) : args;
         const named = this.scene.structureNames().find(name => name.toLowerCase() === words[0]?.toLowerCase());
         if (words.length > 1 || (words.length === 1 && !named)) break;
-        return this.fieldLines(off, named);
+        return this.fieldLines(option === 'off', named, option === 'off' ? undefined : option);
       }
 
       case 'color': {
@@ -191,8 +193,8 @@ export class MolecularCLI {
     }
   }
 
-  /** Draws (or with off, removes) the field lines of a computed electrostatic potential. */
-  private async fieldLines(off: boolean, structure: string | undefined) {
+  /** Draws (or with off, removes) the field lines of a computed electrostatic potential; mode defaults to even. */
+  private async fieldLines(off: boolean, structure: string | undefined, mode: string | undefined) {
     const title = 'Field lines';
     try {
       if (off) {
@@ -200,8 +202,9 @@ export class MolecularCLI {
         this.toast(title, result.removed ? `Removed the field lines of ${result.structure}.` : `${result.structure} has no field lines shown.`, 8_000, FIELD_LINES_TOAST_KEY);
         return;
       }
-      const result = await this.scene.showFieldLines(structure);
-      this.toast(title, `Drew ${result.lines} field lines for ${result.structure}, from blue (positive) toward red (negative).`, 8_000, FIELD_LINES_TOAST_KEY);
+      const result = await this.scene.showFieldLines(structure, { mode });
+      const how = result.mode === 'proportional' ? ', crowding where the field is strong' : '';
+      this.toast(title, `Drew ${result.lines} field lines for ${result.structure}${how}, from blue (positive) toward red (negative).`, 8_000, FIELD_LINES_TOAST_KEY);
     } catch (e) {
       this.toast(`${title} error`, e instanceof Error ? e.message : String(e), 15_000, FIELD_LINES_TOAST_KEY);
     }

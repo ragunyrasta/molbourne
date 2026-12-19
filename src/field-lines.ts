@@ -14,8 +14,13 @@ import { ParamDefinition as PD } from 'molstar/lib/mol-util/param-definition';
 
 /**
  * Electric field lines (E = -grad φ) traced through an APBS potential map, outside the molecule.
- * Lines start just outside the surface where the field is strongest, keep a minimum distance from
- * each other, and end at the surface, at the edge of the map, or where the field fades.
+ * Lines start just outside the surface and end at the surface, at the edge of the map, or where the
+ * field fades. Two ways to choose where they start:
+ * - even: strongest field first, each line kept a minimum distance from the others, so lines are
+ *   spread evenly over the strong-field regions and their crowding doesn't follow field strength;
+ * - proportional: as many lines through each patch of surface as the field's flux through it
+ *   (E·n), with no minimum distance, so lines crowd where the field is strong, as in Faraday's
+ *   pictures. A line that leaves the surface and comes back to it is counted once, where it starts.
  */
 
 /** Integration step along a line, in Å. */
@@ -31,13 +36,14 @@ const MIN_FIELD = 0.01;
 /** Shorter lines, mostly short hops between neighboring charged groups, are left out, in Å. */
 const MIN_LENGTH = 8;
 
-const OUTSIDE = 0, SEED = 1, INSIDE = 2;
-
 /**
  * The surface's red and blue (Mol*'s red-white-blue), with gray between: white line segments would
  * vanish on the white background where the potential is near zero.
  */
 const LINE_COLORS = [Color(0xBF2222), Color(0x999999), Color(0x3361E1)];
+
+export const FIELD_LINE_MODES = ['even', 'proportional'] as const;
+export type FieldLineMode = typeof FIELD_LINE_MODES[number];
 
 export interface FieldLineData {
   /** Each line's points, x y z in Å. */
@@ -47,10 +53,22 @@ export interface FieldLineData {
 }
 
 export interface FieldLineOptions {
+  /** The most lines to draw (even), or about how many (proportional). */
   maxLines: number;
-  /** Least distance between lines, in Å. */
+  /** Least distance between lines, in Å (even only). */
   separation: number;
+  /** Missing in sessions saved before proportional lines existed, which means even. */
+  mode?: FieldLineMode;
 }
+
+interface Seed {
+  position: Vec3;
+  /** Field strength (even) or flux density E·n, positive where the field leaves the surface (proportional). */
+  strength: number;
+}
+
+/** Why one half of a line stopped: it reached the surface, or anything else. */
+type End = 'surface' | 'other';
 
 export function traceFieldLines(volume: Volume, structure: Structure, options: FieldLineOptions): FieldLineData {
   const grid = volume.grid;
@@ -58,12 +76,15 @@ export function traceFieldLines(volume: Volume, structure: Structure, options: F
   const [nx, ny, nz] = dimensions;
   const toCartesian = Grid.getGridToCartesianTransform(grid);
   const toGrid = Mat4.invert(Mat4(), toCartesian);
-  // The gradient comes per grid step; in Å, it is J^-T times that, where J maps grid steps to Å.
+  // A gradient comes per grid step; in Å, it is J^-T times that, where J maps grid steps to Å.
   const gradientToCartesian = Mat3.transpose(Mat3(), Mat3.fromMat4(Mat3(), toGrid));
   const linear = Mat3.fromMat4(Mat3(), toCartesian);
+  const axisLengths = [0, 1, 2].map(axis => Vec3.magnitude(Vec3.create(linear[axis * 3], linear[axis * 3 + 1], linear[axis * 3 + 2])));
   const getGradient = Grid.makeGetInterpolatedGradient(grid);
   const getPotential = Grid.makeGetTrilinearlyInterpolated(grid, 'none');
-  const mask = surfaceMask(grid, structure, toGrid, linear);
+  // Reaching one grid step past the seed shell gives every seed finite neighbors for the normal.
+  const distance = surfaceDistance(grid, structure, toGrid, linear, SURFACE_GAP + SEED_SHELL + Math.max(...axisLengths));
+  const isSeed = (d: number) => d > SURFACE_GAP && d <= SURFACE_GAP + SEED_SHELL;
 
   const q = Vec3(), g = Vec3();
   /** The unit field direction at p (times sign) into out; false outside the map or where the field fades. */
@@ -77,85 +98,176 @@ export function traceFieldLines(volume: Volume, structure: Structure, options: F
     Vec3.scale(out, out, -sign / magnitude);
     return true;
   };
-  const maskAt = (p: Vec3) => {
+  const insideAt = (p: Vec3) => {
     Vec3.transformMat4(q, p, toGrid);
     const i = Math.round(q[0]), j = Math.round(q[1]), k = Math.round(q[2]);
-    if (i < 0 || i >= nx || j < 0 || j >= ny || k < 0 || k >= nz) return OUTSIDE;
-    return mask[dataOffset(i, j, k)];
+    if (i < 0 || i >= nx || j < 0 || j >= ny || k < 0 || k >= nz) return false;
+    return distance[dataOffset(i, j, k)] <= SURFACE_GAP;
   };
 
-  const occupancy = new Occupancy(grid, toCartesian, options.separation / 2);
-
-  // Seeds: grid points just outside the surface, strongest field first.
-  const seeds: { position: Vec3; strength: number }[] = [];
-  const spacing = Math.min(...[0, 1, 2].map(axis => Vec3.magnitude(Vec3.create(linear[axis * 3], linear[axis * 3 + 1], linear[axis * 3 + 2]))));
-  const stride = Math.max(1, Math.round(1 / spacing));
-  const d = Vec3();
+  // Candidate seeds: grid points in the shell just outside the surface, about 1 Å apart.
+  const proportional = options.mode === 'proportional';
+  const candidates: Seed[] = [];
+  const stride = Math.max(1, Math.round(1 / Math.min(...axisLengths)));
+  const field = Vec3(), normal = Vec3();
   for (let k = 1; k < nz - 1; k += stride) {
     for (let j = 1; j < ny - 1; j += stride) {
       for (let i = 1; i < nx - 1; i += stride) {
-        if (mask[dataOffset(i, j, k)] !== SEED) continue;
+        if (!isSeed(distance[dataOffset(i, j, k)])) continue;
         const position = Vec3.transformMat4(Vec3(), Vec3.create(i, j, k), toCartesian);
         Vec3.transformMat4(q, position, toGrid);
         if (!getGradient(q, g)) continue;
-        Vec3.transformMat3(d, g, gradientToCartesian);
-        seeds.push({ position, strength: Vec3.magnitude(d) });
+        // E = -grad φ.
+        Vec3.negate(field, Vec3.transformMat3(field, g, gradientToCartesian));
+        if (!proportional) {
+          candidates.push({ position, strength: Vec3.magnitude(field) });
+          continue;
+        }
+        // The outward normal: the gradient of the distance to the surface.
+        Vec3.set(g,
+          distance[dataOffset(i + 1, j, k)] - distance[dataOffset(i - 1, j, k)],
+          distance[dataOffset(i, j + 1, k)] - distance[dataOffset(i, j - 1, k)],
+          distance[dataOffset(i, j, k + 1)] - distance[dataOffset(i, j, k - 1)]);
+        Vec3.normalize(normal, Vec3.transformMat3(normal, g, gradientToCartesian));
+        const flux = Vec3.dot(field, normal);
+        if (Number.isFinite(flux)) candidates.push({ position, strength: flux });
       }
     }
   }
-  seeds.sort((a, b) => b.strength - a.strength);
 
-  const lines: Float32Array[] = [];
-  const potentials: Float32Array[] = [];
   const p = Vec3(), mid = Vec3(), d1 = Vec3(), d2 = Vec3();
-  for (const seed of seeds) {
-    if (lines.length >= options.maxLines) break;
-    if (seed.strength < MIN_FIELD || !occupancy.isFree(seed.position)) continue;
-    const id = lines.length + 1;
-    const halves: number[][] = [];
-    for (const sign of [-1, 1]) {
-      const points: number[] = [];
-      Vec3.copy(p, seed.position);
-      for (let step = 0; step < MAX_STEPS; step++) {
-        // Midpoint (second-order Runge-Kutta) step.
-        if (!direction(p, sign, d1)) break;
-        Vec3.scaleAndAdd(mid, p, d1, STEP / 2);
-        if (!direction(mid, sign, d2)) break;
-        Vec3.scaleAndAdd(p, p, d2, STEP);
-        const inside = maskAt(p) === INSIDE;
-        if (!inside && occupancy.isTaken(p, id)) break;
-        points.push(p[0], p[1], p[2]);
-        if (inside) break;
+  /** Traces one half of a line from a seed, along the field (sign 1) or against it (sign -1). */
+  const traceHalf = (seed: Vec3, sign: number, occupancy?: Occupancy, id = 0) => {
+    const points: number[] = [];
+    let end: End = 'other';
+    Vec3.copy(p, seed);
+    for (let step = 0; step < MAX_STEPS; step++) {
+      // Midpoint (second-order Runge-Kutta) step.
+      if (!direction(p, sign, d1)) break;
+      Vec3.scaleAndAdd(mid, p, d1, STEP / 2);
+      if (!direction(mid, sign, d2)) break;
+      Vec3.scaleAndAdd(p, p, d2, STEP);
+      const inside = insideAt(p);
+      if (!inside && occupancy?.isTaken(p, id)) break;
+      points.push(p[0], p[1], p[2]);
+      if (inside) {
+        end = 'surface';
+        break;
       }
-      halves.push(points);
     }
-    const [back, forward] = halves;
+    return { points, end };
+  };
+  /** Joins the backward half reversed, the seed, and the forward half; undefined when too short. */
+  const join = (back: number[], seed: Vec3, forward: number[]) => {
     const count = back.length / 3 + 1 + forward.length / 3;
-    if ((count - 1) * STEP < MIN_LENGTH) continue;
-    // The backward half reversed, the seed, then the forward half.
+    if ((count - 1) * STEP < MIN_LENGTH) return undefined;
     const line = new Float32Array(count * 3);
     for (let i = back.length - 3, o = 0; i >= 0; i -= 3, o += 3) line.set(back.slice(i, i + 3), o);
-    line.set(seed.position, back.length);
+    line.set(seed, back.length);
     line.set(forward, back.length + 3);
-    const values = new Float32Array(count);
-    for (let i = 0; i < count; i++) {
-      Vec3.fromArray(p, line, i * 3);
-      values[i] = getPotential(p);
-      occupancy.take(p, id);
+    return line;
+  };
+  const potentialsOf = (line: Float32Array) => {
+    const values = new Float32Array(line.length / 3);
+    for (let i = 0; i < values.length; i++) values[i] = getPotential(Vec3.fromArray(p, line, i * 3));
+    return values;
+  };
+
+  /**
+   * Where a candidate's n-th line starts: the candidate itself first, then points spread over its
+   * cell (stride grid steps wide) by a low-discrepancy sequence, or undefined inside the surface.
+   */
+  const startOf = (seed: Seed, n: number) => {
+    if (n === 0) return seed.position;
+    Vec3.transformMat4(q, seed.position, toGrid);
+    for (let axis = 0; axis < 3; axis++) q[axis] += stride * (((0.5 + n * R3[axis]) % 1) - 0.5);
+    const start = Vec3.transformMat4(Vec3(), q, toCartesian);
+    return insideAt(start) ? undefined : start;
+  };
+
+  const lines = proportional ? proportionalLines(candidates, options.maxLines, startOf, traceHalf, join) : evenLines();
+  return { lines, potentials: lines.map(potentialsOf) };
+
+  function evenLines() {
+    candidates.sort((a, b) => b.strength - a.strength);
+    const occupancy = new Occupancy(grid, toCartesian, options.separation / 2);
+    const result: Float32Array[] = [];
+    for (const seed of candidates) {
+      if (result.length >= options.maxLines) break;
+      if (seed.strength < MIN_FIELD || !occupancy.isFree(seed.position)) continue;
+      const id = result.length + 1;
+      const back = traceHalf(seed.position, -1, occupancy, id);
+      const forward = traceHalf(seed.position, 1, occupancy, id);
+      const line = join(back.points, seed.position, forward.points);
+      if (!line) continue;
+      for (let i = 0; i < line.length; i += 3) occupancy.take(Vec3.fromArray(p, line, i), id);
+      result.push(line);
     }
-    lines.push(line);
-    potentials.push(values);
+    return result;
   }
-  return { lines, potentials };
+}
+
+/** Steps of the R3 low-discrepancy sequence: powers of 1/φ₃, where φ₃ is the root of x⁴ = x + 1. */
+const R3 = (() => {
+  let phi = 2;
+  for (let i = 0; i < 30; i++) phi = Math.pow(1 + phi, 1 / 4);
+  return [1 / phi, 1 / phi ** 2, 1 / phi ** 3];
+})();
+
+type StartOf = (seed: Seed, n: number) => Vec3 | undefined;
+type TraceHalf = (seed: Vec3, sign: number) => { points: number[]; end: End };
+type Join = (back: number[], seed: Vec3, forward: number[]) => Float32Array | undefined;
+
+/**
+ * Lines in proportion to the flux through the seed shell: each candidate stands for its patch of
+ * the shell, so the number of lines starting there follows |E·n|. Seeds are picked by systematic
+ * sampling along the candidates (deterministic, so a session traces the same lines again); a
+ * candidate whose share calls for several lines starts them from points spread over its cell. A line
+ * through a seed where the field enters the surface is kept only if it doesn't come from the
+ * surface, because then it was counted where it left. Lines too short to show, and those dropped,
+ * still use their share, so the lines drawn stay in proportion; the rate is raised once to bring
+ * the number drawn near the number asked for.
+ */
+function proportionalLines(candidates: Seed[], wanted: number, startOf: StartOf, traceHalf: TraceHalf, join: Join) {
+  const total = candidates.reduce((sum, c) => sum + Math.abs(c.strength), 0);
+  if (!(total > 0)) return [];
+  const trace = (linesPerFlux: number) => {
+    const result: Float32Array[] = [];
+    let next = 0.5;
+    let accumulated = 0;
+    for (const seed of candidates) {
+      accumulated += Math.abs(seed.strength) * linesPerFlux;
+      let count = 0;
+      while (next <= accumulated) {
+        next++;
+        count++;
+      }
+      if (Math.abs(seed.strength) < MIN_FIELD) continue;
+      for (let n = 0; n < count; n++) {
+        const start = startOf(seed, n);
+        if (!start) continue;
+        const back = traceHalf(start, -1);
+        if (seed.strength < 0 && back.end === 'surface') continue;
+        const forward = traceHalf(start, 1);
+        const line = join(back.points, start, forward.points);
+        if (line) result.push(line);
+      }
+    }
+    return result;
+  };
+  const rate = wanted / total;
+  const first = trace(rate);
+  if (first.length === 0 || first.length >= 0.9 * wanted) return first;
+  return trace(rate * wanted / first.length);
 }
 
 /**
- * For each grid point: INSIDE within the van der Waals radius plus SURFACE_GAP of an atom, SEED
- * within SEED_SHELL more, OUTSIDE elsewhere.
+ * For each grid point, the distance in Å from the nearest atom's van der Waals surface (negative
+ * inside an atom), out to reach; Infinity farther away.
  */
-function surfaceMask(grid: Grid, structure: Structure, toGrid: Mat4, linear: Mat3) {
+function surfaceDistance(grid: Grid, structure: Structure, toGrid: Mat4, linear: Mat3, reach: number) {
   const { dimensions, dataOffset } = grid.cells.space;
-  const mask = new Uint8Array(dimensions[0] * dimensions[1] * dimensions[2]);
+  const distance = new Float32Array(dimensions[0] * dimensions[1] * dimensions[2]).fill(Infinity);
   // How many grid steps one Å spans along each axis, to bound the points near an atom.
   const perAngstrom = [0, 1, 2].map(axis => Vec3.magnitude(Vec3.create(toGrid[axis], toGrid[axis + 4], toGrid[axis + 8])));
   const center = Vec3(), position = Vec3(), offset = Vec3(), cell = Vec3();
@@ -166,8 +278,8 @@ function surfaceMask(grid: Grid, structure: Structure, toGrid: Mat4, linear: Mat
     for (let e = 0; e < unit.elements.length; e++) {
       loc.element = unit.elements[e];
       Vec3.set(position, StructureProperties.atom.x(loc), StructureProperties.atom.y(loc), StructureProperties.atom.z(loc));
-      const inner = StructureProperties.atom.vdw_radius(loc) + SURFACE_GAP;
-      const outer = inner + SEED_SHELL;
+      const radius = StructureProperties.atom.vdw_radius(loc);
+      const outer = radius + reach;
       Vec3.transformMat4(center, position, toGrid);
       const lo = [0, 1, 2].map(a => Math.max(0, Math.floor(center[a] - outer * perAngstrom[a])));
       const hi = [0, 1, 2].map(a => Math.min(dimensions[a] - 1, Math.ceil(center[a] + outer * perAngstrom[a])));
@@ -175,16 +287,16 @@ function surfaceMask(grid: Grid, structure: Structure, toGrid: Mat4, linear: Mat
         for (let j = lo[1]; j <= hi[1]; j++) {
           for (let i = lo[0]; i <= hi[0]; i++) {
             Vec3.set(cell, i - center[0], j - center[1], k - center[2]);
-            const distance = Vec3.magnitude(Vec3.transformMat3(offset, cell, linear));
+            const d = Vec3.magnitude(Vec3.transformMat3(offset, cell, linear)) - radius;
+            if (d > reach) continue;
             const index = dataOffset(i, j, k);
-            if (distance <= inner) mask[index] = INSIDE;
-            else if (distance <= outer && mask[index] === OUTSIDE) mask[index] = SEED;
+            if (d < distance[index]) distance[index] = d;
           }
         }
       }
     }
   }
-  return mask;
+  return distance;
 }
 
 /** Which line passes through each cell of a coarse grid over the map, to keep lines apart. */
@@ -263,8 +375,11 @@ export const FieldLinesParams = {
     (ref, getData) => getData(ref),
     { description: 'The structure the potential was computed for; lines end at its surface.' },
   ),
-  maxLines: PD.Numeric(300, { min: 10, max: 2000, step: 10 }, { description: 'The most lines to draw.' }),
-  separation: PD.Numeric(2, { min: 1, max: 10, step: 0.5 }, { description: 'The least distance between lines, in Å.' }),
+  mode: PD.Select<FieldLineMode>('even', [['even', 'Even'], ['proportional', 'Proportional to field']], {
+    description: 'Even: lines kept apart, strongest field first. Proportional: lines crowd where the field is strong, in proportion to its flux through the surface.',
+  }),
+  maxLines: PD.Numeric(300, { min: 10, max: 2000, step: 10 }, { description: 'The most lines to draw (even), or about how many (proportional).' }),
+  separation: PD.Numeric(2, { min: 1, max: 10, step: 0.5 }, { description: 'The least distance between lines, in Å (even only).' }),
   range: PD.Numeric(5, { min: 0.1, max: 100, step: 0.1 }, { description: 'Potential in kT/e at which lines are fully red (negative) or blue (positive).' }),
 };
 export type FieldLinesProps = PD.Values<typeof FieldLinesParams>;
@@ -285,7 +400,7 @@ export const FieldLines3D = Transform({
   apply({ a, params }) {
     return Task.create('Field lines', async () => {
       const data = traceFieldLines(a.data, params.structure.getValue(), params);
-      const description = `${data.lines.length} line${data.lines.length === 1 ? '' : 's'}`;
+      const description = `${data.lines.length} line${data.lines.length === 1 ? '' : 's'}${params.mode === 'proportional' ? ', proportional' : ''}`;
       return new SO.Shape.Provider({
         label: 'Field lines',
         data,
