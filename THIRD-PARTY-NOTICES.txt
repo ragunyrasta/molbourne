@@ -83,7 +83,7 @@ JavaScript packages (bundled into the app's interface)
   remark-parse 11.0.0  [MIT]  https://www.npmjs.com/package/remark-parse/v/11.0.0
   remark-rehype 11.1.2  [MIT]  https://www.npmjs.com/package/remark-rehype/v/11.1.2
   retry 0.13.1  [MIT]  https://www.npmjs.com/package/retry/v/0.13.1
-  rolldown 1.2.15  [MIT]  https://www.npmjs.com/package/rolldown/v/1.2.15
+  rolldown 1.2.19  [MIT]  https://www.npmjs.com/package/rolldown/v/1.2.19
   rxjs 7.8.2  [Apache-2.0]  https://www.npmjs.com/package/rxjs/v/7.8.2
   scheduler 0.28.0  [MIT]  https://www.npmjs.com/package/scheduler/v/0.28.0
   space-separated-tokens 2.0.2  [MIT]  https://www.npmjs.com/package/space-separated-tokens/v/2.0.2
@@ -101,7 +101,7 @@ JavaScript packages (bundled into the app's interface)
   unist-util-visit-parents 6.0.2  [MIT]  https://www.npmjs.com/package/unist-util-visit-parents/v/6.0.2
   vfile 6.0.3  [MIT]  https://www.npmjs.com/package/vfile/v/6.0.3
   vfile-message 4.0.3  [MIT]  https://www.npmjs.com/package/vfile-message/v/4.0.3
-  vite 8.3.5  [MIT]  https://www.npmjs.com/package/vite/v/8.3.5
+  vite 8.3.7  [MIT]  https://www.npmjs.com/package/vite/v/8.3.7
 
 Rust crates (compiled into the app)
 --------------------------------------------------------------------------------
@@ -1658,7 +1658,7 @@ Felix Geisendörfer (felix@debuggable.com)
 
 
 ================================================================================
-Applies to: rolldown 1.2.15
+Applies to: rolldown 1.2.19
 ================================================================================
 
 MIT License
@@ -2264,7 +2264,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 ================================================================================
-Applies to: vite 8.3.5
+Applies to: vite 8.3.7
 ================================================================================
 
 # Vite core license
