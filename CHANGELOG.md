@@ -4,6 +4,10 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+
+- The command bar's prompt reads `Molbourne>` instead of `PyMOL>`.
+
 ## [0.0.9] - 2026-12-19
 
 ### Added

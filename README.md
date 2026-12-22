@@ -111,7 +111,7 @@ Sessions are saved as `.molx` (the default, which includes the loaded data) or `
 
 ### Command bar
 
-The `PyMOL>` bar at the bottom of the window accepts these commands:
+The `Molbourne>` bar at the bottom of the window accepts these commands:
 
 | Command | Example | Effect |
 |---|---|---|
