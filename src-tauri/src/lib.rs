@@ -31,6 +31,7 @@ pub fn run() {
             Ok(())
         })
         .on_menu_event(menu::handle_event)
+        .on_window_event(menu::handle_window_event)
         .invoke_handler(tauri::generate_handler![
             greet,
             ai::get_ai_config,
@@ -48,7 +49,8 @@ pub fn run() {
             programs::get_program_paths,
             programs::save_program_paths,
             programs::choose_program,
-            menu::print_window
+            menu::print_window,
+            menu::open_assistant_window
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

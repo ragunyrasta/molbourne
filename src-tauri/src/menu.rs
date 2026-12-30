@@ -1,7 +1,8 @@
 //! The menu bar, in each platform's usual layout: on macOS an app menu holds Settings and Quit and
 //! there is a Window menu; on Windows and Linux, File holds Settings and Quit and Help holds About.
 //! Items that act on the viewer are forwarded to the focused window's frontend (src/menu.ts) as a
-//! "menu" event; window, recent-file and help items are handled here.
+//! "menu" event; window, recent-file and help items are handled here. It also opens each viewer's
+//! assistant window (popout.html), which holds the command bar on its own.
 
 use std::{
     path::PathBuf,
@@ -11,7 +12,7 @@ use std::{
 use serde::Serialize;
 use tauri::{
     menu::{AboutMetadata, Menu, MenuEvent, MenuItem, MenuItemBuilder, PredefinedMenuItem, Submenu, SubmenuBuilder},
-    AppHandle, Emitter, EventTarget, Manager, WebviewWindow, WebviewWindowBuilder, Wry,
+    AppHandle, Emitter, EventTarget, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent, Wry,
 };
 use tauri_plugin_opener::OpenerExt;
 
@@ -26,6 +27,9 @@ const DOCS_URL: &str = "https://molstar.org/viewer-docs/";
 const CLOSE_WINDOW: &str = "close-window";
 const QUIT: &str = "quit";
 const TOGGLE_FULLSCREEN: &str = "toggle-fullscreen";
+const ASSISTANT_WINDOW: &str = "assistant-window";
+/// An assistant window's label is this plus its viewer's label; capabilities/default.json matches it.
+const ASSISTANT_PREFIX: &str = "assistant-";
 
 /// Menu ids the frontend handles; keep in sync with src/menu.ts.
 const FRONTEND_ITEMS: [&str; 8] = [
@@ -97,7 +101,11 @@ fn install_mac_menu(app: &AppHandle, recent: &Submenu<Wry>) -> tauri::Result<()>
         .build()?;
 
     let edit = SubmenuBuilder::new(app, "Edit").undo().redo().separator().cut().copy().paste().select_all().build()?;
-    let view = SubmenuBuilder::new(app, "View").fullscreen().build()?;
+    let view = SubmenuBuilder::new(app, "View")
+        .item(&item(app, ASSISTANT_WINDOW, "Assistant Window", "CmdOrCtrl+Shift+A")?)
+        .separator()
+        .fullscreen()
+        .build()?;
     let window = SubmenuBuilder::new(app, "Window").minimize().maximize().separator().bring_all_to_front().build()?;
     let help = SubmenuBuilder::new(app, "Help").text(HELP_DOCS, "Mol* Documentation").build()?;
 
@@ -139,7 +147,11 @@ fn install_standard_menu(app: &AppHandle, recent: &Submenu<Wry>) -> tauri::Resul
         .item(&quit)
         .build()?;
 
-    let view = SubmenuBuilder::new(app, "View").item(&item(app, TOGGLE_FULLSCREEN, "Full Screen", "F11")?).build()?;
+    let view = SubmenuBuilder::new(app, "View")
+        .item(&item(app, ASSISTANT_WINDOW, "Assistant Window", "CmdOrCtrl+Shift+A")?)
+        .separator()
+        .item(&item(app, TOGGLE_FULLSCREEN, "Full Screen", "F11")?)
+        .build()?;
     let help = SubmenuBuilder::new(app, "Help")
         .text(HELP_DOCS, "Mol* Documentation")
         .separator()
@@ -191,6 +203,13 @@ pub fn handle_event(app: &AppHandle, event: MenuEvent) {
             }
         }
         QUIT => app.exit(0),
+        ASSISTANT_WINDOW => {
+            if let Some(viewer) = focused_window(app).map(|window| viewer_label(window.label())) {
+                if let Err(e) = open_assistant(app, &viewer) {
+                    eprintln!("Could not open the assistant window: {e}");
+                }
+            }
+        }
         TOGGLE_FULLSCREEN => {
             let toggled = focused_window(app).map(|window| window.is_fullscreen().and_then(|full| window.set_fullscreen(!full)));
             if let Some(Err(e)) = toggled {
@@ -221,11 +240,16 @@ fn focused_window(app: &AppHandle) -> Option<WebviewWindow> {
         .cloned()
 }
 
-/// Sends a menu action to the focused window's frontend.
+/// The viewer a window belongs to: an assistant window's viewer, or the window itself.
+fn viewer_label(label: &str) -> String {
+    label.strip_prefix(ASSISTANT_PREFIX).unwrap_or(label).to_string()
+}
+
+/// Sends a menu action to the focused viewer's frontend (the viewer's, when its assistant window has focus).
 fn forward(app: &AppHandle, id: &str, path: Option<String>) {
     if let Some(window) = focused_window(app) {
         let payload = MenuPayload { id: id.to_string(), path };
-        if let Err(e) = app.emit_to(EventTarget::webview_window(window.label()), "menu", payload) {
+        if let Err(e) = app.emit_to(EventTarget::webview_window(viewer_label(window.label())), "menu", payload) {
             eprintln!("Could not forward menu action '{id}': {e}");
         }
     }
@@ -237,6 +261,63 @@ fn new_window(app: &AppHandle) -> tauri::Result<()> {
     config.label = format!("viewer-{}", NEXT_WINDOW.fetch_add(1, Ordering::Relaxed));
     WebviewWindowBuilder::from_config(app, &config)?.build()?;
     Ok(())
+}
+
+#[derive(Clone, Serialize)]
+struct AssistantWindowPayload {
+    open: bool,
+}
+
+/// Opens the viewer's assistant window, or brings it to the front. The viewer hides its own
+/// command bar while the assistant window is open (src/popout-bridge.ts).
+fn open_assistant(app: &AppHandle, viewer: &str) -> tauri::Result<()> {
+    let label = format!("{ASSISTANT_PREFIX}{viewer}");
+    if let Some(window) = app.get_webview_window(&label) {
+        return window.set_focus();
+    }
+    let title = match viewer.strip_prefix("viewer-") {
+        Some(number) => format!("Molbourne Assistant (window {number})"),
+        None => "Molbourne Assistant".to_string(),
+    };
+    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("popout.html".into()))
+        .title(title)
+        .inner_size(520.0, 640.0)
+        .min_inner_size(320.0, 240.0)
+        .build()?;
+    let (handle, viewer_target) = (app.clone(), viewer.to_string());
+    window.on_window_event(move |event| {
+        if let WindowEvent::Destroyed = event {
+            notify_viewer(&handle, &viewer_target, false);
+        }
+    });
+    notify_viewer(app, viewer, true);
+    Ok(())
+}
+
+fn notify_viewer(app: &AppHandle, viewer: &str, open: bool) {
+    if let Err(e) = app.emit_to(EventTarget::webview_window(viewer), "assistant-window", AssistantWindowPayload { open }) {
+        eprintln!("Could not tell {viewer} about its assistant window: {e}");
+    }
+}
+
+/// Opens the calling viewer's assistant window (the button at the end of its command bar).
+#[tauri::command]
+pub fn open_assistant_window(window: WebviewWindow) -> Result<(), String> {
+    open_assistant(window.app_handle(), &viewer_label(window.label())).map_err(|e| e.to_string())
+}
+
+/// Closes a viewer's assistant window along with it.
+pub fn handle_window_event(window: &Window, event: &WindowEvent) {
+    if let WindowEvent::Destroyed = event {
+        if window.label().starts_with(ASSISTANT_PREFIX) {
+            return;
+        }
+        if let Some(assistant) = window.app_handle().get_webview_window(&format!("{ASSISTANT_PREFIX}{}", window.label())) {
+            if let Err(e) = assistant.close() {
+                eprintln!("Could not close the assistant window: {e}");
+            }
+        }
+    }
 }
 
 /// Rebuilds File > Open Recent from the current recent-files list.

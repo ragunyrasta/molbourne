@@ -25,6 +25,7 @@
 <div id="cli-container">
   <span class="prompt">Molbourne&gt;</span>
   <input type="text" id="cli-input" placeholder="Type a command (e.g. 'load 1cbs', 'load P69905' for AlphaFold, 'color red, chain A') or ask the AI assistant..." />
+  <button type="button" id="cli-popout" aria-label="Open in a separate window" hidden>⧉</button>
 </div>
 
 <style>
@@ -56,6 +57,22 @@
     font-family: monospace;
     font-size: 13px;
   }
+  #cli-popout {
+    margin-left: 8px;
+    padding: 0 6px;
+    background: transparent;
+    border: 1px solid #444;
+    border-radius: 4px;
+    color: #aaa;
+    font-size: 14px;
+    line-height: 20px;
+    cursor: pointer;
+  }
+  #cli-popout:hover { color: #f0f0f0; border-color: #777; }
+  #cli-popout[hidden] { display: none; }
+  /* While the command bar is in its own window (src/popout-bridge.ts), the 3D view takes its space. */
+  body.assistant-popped-out #cli-container { display: none; }
+  body.assistant-popped-out #app { height: 100%; }
 
   /* Small modal dialogs opened from the File menu (src/menu.ts). */
   .app-dialog {

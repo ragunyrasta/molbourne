@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
 export default defineConfig({
@@ -9,5 +10,13 @@ export default defineConfig({
   watch: {
     ignored: ["**/src-tauri/**"],
   },
+  build: {
+    rolldownOptions: {
+      // The viewer, and the assistant window that src-tauri/src/menu.rs opens beside it.
+      input: {
+        main: fileURLToPath(new URL("./index.html", import.meta.url)),
+        popout: fileURLToPath(new URL("./popout.html", import.meta.url)),
+      },
+    },
+  },
 });
-

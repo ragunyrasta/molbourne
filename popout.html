@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Molbourne Assistant</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #1e1e1e;
+        color: #e6e6e6;
+        font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace;
+      }
+      body { display: flex; flex-direction: column; }
+      #transcript {
+        flex: 1;
+        overflow-y: auto;
+        padding: 10px 12px 4px;
+        user-select: text;
+      }
+      .entry { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .entry .time { color: #777; margin-right: 8px; font-size: 11px; }
+      .entry .title { font-weight: bold; margin-right: 6px; }
+      .entry.input .title { color: #4af626; }
+      .entry.input .text { color: #f0f0f0; }
+      .entry.reply .title { color: #8ab4f8; }
+      .entry.notice { color: #b8b8b8; }
+      .entry.warning { color: #e5c07b; }
+      .entry.error { color: #ff7b72; }
+      #empty { color: #777; padding: 4px 0; }
+      #status {
+        padding: 4px 12px;
+        color: #9a9a9a;
+        border-top: 1px solid #2c2c2c;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #status[hidden] { display: none; }
+      #status::after { content: ''; animation: dots 1.5s steps(4, end) infinite; }
+      @keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+      #prompt-row {
+        display: flex;
+        align-items: center;
+        height: 40px;
+        padding: 0 12px;
+        border-top: 1px solid #333;
+      }
+      .prompt { color: #4af626; margin-right: 8px; font-weight: bold; }
+      #popout-input {
+        flex: 1;
+        background: transparent;
+        border: none;
+        outline: none;
+        color: #f0f0f0;
+        font: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="transcript" role="log" aria-live="polite">
+      <div id="empty">Commands and requests typed here run in the viewer window. Close this window to put the command bar back.</div>
+    </div>
+    <div id="status" hidden></div>
+    <div id="prompt-row">
+      <span class="prompt">Molbourne&gt;</span>
+      <input type="text" id="popout-input" placeholder="Type a command or ask the AI assistant..." autofocus />
+    </div>
+    <script type="module" src="/src/popout.ts"></script>
+  </body>
+</html>

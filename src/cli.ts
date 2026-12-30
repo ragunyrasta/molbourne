@@ -27,6 +27,16 @@ function replyTimeout(reply: string) {
   return Math.min(MAX_REPLY_MS, Math.max(MIN_REPLY_MS, reply.length * READING_MS_PER_CHAR));
 }
 
+/** What the command bar shows the user, for the assistant window (src/popout.ts) to show too. */
+export interface CliOutput {
+  /** progress: work under way, replaced by the next output with the same key. */
+  kind: 'progress' | 'notice' | 'reply' | 'warning' | 'error';
+  title: string;
+  text: string;
+  /** The toast key: outputs with the same key are about the same task. */
+  key: string;
+}
+
 function isColorName(name: string) {
   return Object.prototype.hasOwnProperty.call(ColorNames, name.toLowerCase());
 }
@@ -36,10 +46,17 @@ export class MolecularCLI {
   private assistant: Assistant;
   private assistantBusy = false;
   private electrostaticsBusy = false;
+  private outputListeners = new Set<(output: CliOutput) => void>();
 
   constructor(private plugin: PluginUIContext) {
     this.scene = new SceneActions(plugin);
     this.assistant = new Assistant(this.scene);
+  }
+
+  /** Calls listener with everything the command bar shows from now on; returns a function that stops it. */
+  onOutput(listener: (output: CliOutput) => void) {
+    this.outputListeners.add(listener);
+    return () => this.outputListeners.delete(listener);
   }
 
   async execute(rawInput: string) {
@@ -70,7 +87,7 @@ export class MolecularCLI {
             this.toast('zoom', `'${rest}' matched no atoms.`, 8_000, ZOOM_TOAST_KEY);
           }
         } catch (e) {
-          this.toast('zoom', e instanceof Error ? e.message : String(e), 8_000, ZOOM_TOAST_KEY);
+          this.toast('zoom', e instanceof Error ? e.message : String(e), 8_000, ZOOM_TOAST_KEY, 'error');
         }
         return;
       }
@@ -110,7 +127,7 @@ export class MolecularCLI {
             this.toast('color', `'${selection}' matched no atoms.`, 8_000, COLOR_TOAST_KEY);
           }
         } catch (e) {
-          this.toast('color', e instanceof Error ? e.message : String(e), 8_000, COLOR_TOAST_KEY);
+          this.toast('color', e instanceof Error ? e.message : String(e), 8_000, COLOR_TOAST_KEY, 'error');
         }
         return;
       }
@@ -131,10 +148,10 @@ export class MolecularCLI {
     try {
       const reply = await this.assistant.ask(prompt, provider => {
         name = provider.name;
-        this.toast(name, `Working on: ${prompt}`, 120_000);
+        this.toast(name, `Working on: ${prompt}`, 120_000, ASSISTANT_TOAST_KEY, 'progress');
       });
       this.plugin.log.message(`${name}: ${reply}`);
-      this.toast(name, reply, replyTimeout(reply));
+      this.toast(name, reply, replyTimeout(reply), ASSISTANT_TOAST_KEY, 'reply');
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       this.plugin.log.error(`${name}: ${message}`);
@@ -175,10 +192,13 @@ export class MolecularCLI {
     }
     this.electrostaticsBusy = true;
     try {
-      this.toast(title, `Running pdb2pqr and APBS on ${structure}${selection ? ` (${selection})` : ''}…`, 300_000, ELECTROSTATICS_TOAST_KEY);
+      this.toast(title, `Running pdb2pqr and APBS on ${structure}${selection ? ` (${selection})` : ''}…`, 300_000, ELECTROSTATICS_TOAST_KEY, 'progress');
       const result = await computeElectrostatics(this.scene, { structure, selection });
       const warnings = result.pdb2pqr_warnings ?? [];
-      for (const warning of warnings) this.plugin.log.warn(`pdb2pqr: ${warning}`);
+      for (const warning of warnings) {
+        this.plugin.log.warn(`pdb2pqr: ${warning}`);
+        this.emit({ kind: 'warning', title: 'pdb2pqr', text: warning, key: ELECTROSTATICS_TOAST_KEY });
+      }
       const message = `Added ${result.structure} (${result.force_field} charges at pH ${result.ph}, net charge ${result.net_charge} e), `
         + `its surface colored by potential: ${result.surface_colors}.`
         + (warnings.length > 0 ? ` pdb2pqr gave ${warnings.length === 1 ? 'a warning' : `${warnings.length} warnings`}; see the log.` : '');
@@ -215,12 +235,24 @@ export class MolecularCLI {
     try {
       await action();
     } catch (e) {
-      this.toast('load', e instanceof Error ? e.message : String(e), 15_000, LOAD_TOAST_KEY);
+      this.toast('load', e instanceof Error ? e.message : String(e), 15_000, LOAD_TOAST_KEY, 'error');
     }
   }
 
-  private toast(title: string, message: string, timeoutMs = 8_000, key = ASSISTANT_TOAST_KEY) {
+  /** Shows a toast, and passes it on as output; titles ending in "error" are errors unless kind says otherwise. */
+  private toast(title: string, message: string, timeoutMs = 8_000, key = ASSISTANT_TOAST_KEY, kind?: CliOutput['kind']) {
     showToast(this.plugin, key, title, message, timeoutMs);
+    this.emit({ kind: kind ?? (title.endsWith('error') ? 'error' : 'notice'), title, text: message, key });
+  }
+
+  private emit(output: CliOutput) {
+    for (const listener of this.outputListeners) {
+      try {
+        listener(output);
+      } catch (e) {
+        console.error('Command bar output listener failed:', e);
+      }
+    }
   }
 }
 

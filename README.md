@@ -89,6 +89,7 @@ Each window opens maximized, filling the screen while the menu bar and Dock stay
 | File › Save Session As… | ⇧⌘S | Saves the session to a new file |
 | File › Export Image… | ⇧⌘E | Saves the 3D view as a PNG, using Mol*'s screenshot settings |
 | File › Print… | ⌘P | Prints the 3D view |
+| View › Assistant Window | ⇧⌘A | Moves the command bar into a window of its own (see [Assistant window](#assistant-window)) |
 | Molbourne › Settings… | ⌘, | AI assistant provider, model and API key, and the paths of fpocket, pdb2pqr and APBS |
 | Help › Mol* Documentation | | Opens the Mol* viewer docs in your browser |
 
@@ -136,6 +137,10 @@ A few PyMOL forms are not supported: `protein` (use `polymer.protein`), `bychain
 Anything that isn't one of the commands above, or isn't well-formed, goes to the AI assistant instead.
 
 The command bar keeps a history, as bash does. Press Up and Down to step through earlier commands and requests (on macOS, Control-P and Control-N work too). Whatever you were typing comes back when you step past the newest one. A line isn't saved if it's empty, if it repeats the one before it, or if it starts with a space. The last 500 lines are kept between launches and shared by all windows.
+
+#### Assistant window
+
+To give the conversation more room, or to keep it beside the 3D view or on another screen, choose View › Assistant Window (⇧⌘A, or Ctrl+Shift+A on Windows and Linux), or click the ⧉ button at the end of the command bar. The command bar moves into a window of its own, and the 3D view takes the space it leaves. Type commands and requests there just as in the bar, with the same history; they run in the viewer window, which updates as you type. The assistant window shows the conversation so far, including what was typed in the bar before it opened: your commands, the assistant's replies, and other messages, with work under way (such as "Working on: …") in a status line above the prompt. Close it to put the command bar back. Each viewer window has its own assistant window, which closes with it, and menu shortcuts such as ⌘S pressed in the assistant window act on its viewer.
 
 ### AlphaFold models
 
@@ -360,6 +365,8 @@ src/                      Frontend: TypeScript + Vite, running the Mol* plugin U
   menu.ts                 Handles File-menu actions and Settings (open, save, export, print)
   cli.ts                  Command bar: runs typed commands, sends everything else to the assistant
   history.ts              Command bar history (Up and Down, as in bash)
+  popout-bridge.ts        The viewer's side of the assistant window: runs what is typed there, sends back the transcript
+  popout.ts               The assistant window (popout.html): the command bar and conversation in a window of their own
   scene.ts                Viewer actions (load from PDB or AlphaFold DB, show, hide, color, zoom) addressed by PyMOL selections
   uniprot.ts              UniProt search, used by the assistant to find accessions
   pdb.ts                  Writes loaded atoms as PDB text, the input of fpocket and pdb2pqr
@@ -377,6 +384,7 @@ src-tauri/src/            Backend: Rust
   fpocket.rs              Runs fpocket in a temporary folder and reads its results
   electrostatics.rs       Runs pdb2pqr, and APBS on its output, in a temporary folder
 index.html                Page layout and styles for the command bar, dialogs and printing
+popout.html               Page layout and styles for the assistant window
 ```
 
 - **Menus.** The native menu is built in Rust. Menu items that act on the viewer are passed to the focused window, where `src/menu.ts` carries them out.

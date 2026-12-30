@@ -4,6 +4,10 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- The command bar can move into a window of its own: choose View › Assistant Window (⇧⌘A, or Ctrl+Shift+A on Windows and Linux), or click the ⧉ button at the end of the bar. Commands and requests typed there run in the viewer window, and the assistant window shows the conversation so far, with work under way in a status line. Close it to put the command bar back.
+
 ## [0.0.10] - 2026-12-22
 
 ### Changed
