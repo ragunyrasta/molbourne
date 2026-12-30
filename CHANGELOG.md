@@ -4,6 +4,8 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.0.11] - 2026-12-30
+
 ### Added
 
 - The command bar can move into a window of its own: choose View › Assistant Window (⇧⌘A, or Ctrl+Shift+A on Windows and Linux), or click the ⧉ button at the end of the bar. Commands and requests typed there run in the viewer window, and the assistant window shows the conversation so far, with work under way in a status line. Close it to put the command bar back.
@@ -89,7 +91,8 @@ All notable changes to Molbourne are listed here. The format follows [Keep a Cha
 
 - Updated `ws` to 8.23.1 and `cookie` to 0.18.3 to close two Dependabot alerts. Neither affected the app: `ws` isn't part of the app bundle, and Tauri doesn't build `cookie`'s encrypted-cookie code.
 
-[Unreleased]: https://github.com/ragunyrasta/molbourne/compare/v0.0.10...HEAD
+[Unreleased]: https://github.com/ragunyrasta/molbourne/compare/v0.0.11...HEAD
+[0.0.11]: https://github.com/ragunyrasta/molbourne/compare/v0.0.10...v0.0.11
 [0.0.10]: https://github.com/ragunyrasta/molbourne/compare/v0.0.9...v0.0.10
 [0.0.9]: https://github.com/ragunyrasta/molbourne/compare/v0.0.8...v0.0.9
 [0.0.8]: https://github.com/ragunyrasta/molbourne/compare/v0.0.7...v0.0.8
